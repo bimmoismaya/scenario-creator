@@ -47,6 +47,8 @@ if not exist .venv\Scripts\python.exe python -m venv .venv
 rem 5. Skill ke Claude Code
 echo [5/6] Memasang skill qa-scenario...
 if not exist "%USERPROFILE%\.claude\skills" mkdir "%USERPROFILE%\.claude\skills"
+rem link lama yang rusak (folder proyek dipindah) dibuang dulu; rmdir pada junction tidak menghapus isi folder proyek
+if exist "%USERPROFILE%\.claude\skills\qa-scenario" if not exist "%USERPROFILE%\.claude\skills\qa-scenario\SKILL.md" rmdir "%USERPROFILE%\.claude\skills\qa-scenario"
 if not exist "%USERPROFILE%\.claude\skills\qa-scenario\SKILL.md" mklink /J "%USERPROFILE%\.claude\skills\qa-scenario" "%CD%" >nul
 
 rem 6. Konfigurasi .env
@@ -59,6 +61,9 @@ if /i not "%LOGGED%"=="y" (
   echo Ikuti login yang muncul, lalu ketik /exit.
   claude
 )
+echo.
+echo Memeriksa pemasangan (termasuk satu panggilan Claude kecil)...
+.venv\Scripts\python -X utf8 scripts\doctor.py || goto :fail
 echo.
 echo SELESAI. Jalankan run.bat lalu buka http://localhost:8000
 pause

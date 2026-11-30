@@ -90,6 +90,7 @@ dialog{border:1px solid var(--line);border-radius:var(--r);padding:16px;width:mi
     <div class="full"><label for="title">Nama dokumen / fitur (label saja)</label><input id="title" required placeholder="mis. Pencarian produk dengan filter kategori"></div>
     <div><label for="environment">Environment</label><input id="environment" value="Staging"></div>
     <div class="full"><label for="roles">Role user (opsional)</label><input id="roles" maxlength="500" placeholder="Admin, Staff, Viewer"></div>
+    <div class="full"><label><input id="fast" type="checkbox"> Mode cepat <small>(model Sonnet: jauh lebih cepat dan hemat, analisa gap antar dokumen kurang dalam)</small></label></div>
     <div class="full"><label for="scope_note">Batasi scope <small>(opsional, kosongkan untuk seluruh dokumen)</small></label><textarea id="scope_note"></textarea></div>
   </div>
   <h2 style="margin-top:20px">Sumber</h2>
@@ -129,6 +130,7 @@ dialog{border:1px solid var(--line);border-radius:var(--r);padding:16px;width:mi
   </div>
   <p class="hint">Hanya FSD yang wajib. Tanpa Swagger, Figma, atau folder Git, generate tetap jalan; case terkait ditandai "Perlu verifikasi".</p>
   <p id="formErr" class="err hidden" role="alert"></p>
+  <details id="errPayload" class="hidden"><summary>Detail teknis (kirim ke admin)</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px"></pre></details>
   <p style="margin:16px 0 0"><button id="generate" type="submit">Generate skenario</button></p>
   <p class="hint">Dokumen besar bisa memakan belasan menit.</p>
 </form>

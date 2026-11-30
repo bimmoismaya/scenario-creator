@@ -166,6 +166,7 @@ const field = (id) => $(id);
 $("form").addEventListener("submit", async (ev) => {
     ev.preventDefault();
     showErr("formErr", "");
+    show("errPayload", false);
     const files = fsdFiles();
     if (!field("dev").value || !field("test").value || !field("title").value.trim())
         return showErr("formErr", "Sprint dev, sprint testing, dan judul wajib diisi.");
@@ -180,6 +181,7 @@ $("form").addEventListener("submit", async (ev) => {
     const fd = new FormData();
     for (const k of ["dev", "test", "title", "environment", "scope_note", "roles"])
         fd.append(k, field(k).value.trim());
+    if (field("fast").checked) fd.append("fast", "1");
     const byLink = figmaMode() === "url", figma = byLink ? [] : filesOf("figma_file");
     for (const f of figma)
         if (f.size > 50 * 1024 * 1024)
@@ -202,8 +204,12 @@ $("form").addEventListener("submit", async (ev) => {
     }
     if (!r.ok) {
         const m = { 413: "File lebih dari 20 MB.", 422: "Isian belum lengkap atau jenis file salah." };
-        const d = r.status === 422 ? (await r.json().catch(() => null))?.detail : null;
-        return fail(typeof d === "string" ? d : m[r.status] || "Gagal memulai job (HTTP " + r.status + ").");
+        const body = await r.text().catch(() => "");
+        let json = null;
+        try { json = JSON.parse(body); } catch { }
+        const d = r.status === 422 ? json?.detail : null;
+        return fail(typeof d === "string" ? d : m[r.status] || "Gagal memulai job (HTTP " + r.status + ").",
+            { http: r.status, body: json ?? body.slice(0, 1000) });
     }
     const { job_id } = await r.json();
     startClock();
@@ -218,7 +224,10 @@ function startClock() {
     draw();
     tick = window.setInterval(draw, 1000);
 }
-function fail(msg) { loadQuota(); clearInterval(tick); clearTimeout(timer); setBusy(false); show("progress", false); showErr("formErr", msg); }
+function fail(msg, payload) {
+    $("errPayload").querySelector("pre").textContent = payload ? JSON.stringify(payload, null, 2) : "";
+    show("errPayload", !!payload);
+    loadQuota(); clearInterval(tick); clearTimeout(timer); setBusy(false); show("progress", false); showErr("formErr", msg); }
 function poll(id) {
     clearTimeout(timer);
     fetch("/api/jobs/" + encodeURIComponent(id)).then(async (r) => {
@@ -227,7 +236,7 @@ function poll(id) {
             return showLogin();
         }
         if (!r.ok)
-            return fail("Status job tidak bisa dibaca (HTTP " + r.status + ").");
+            return fail("Status job tidak bisa dibaca (HTTP " + r.status + ").", { http: r.status, job_id: id });
         const j = await r.json();
         if (j.state === "done") {
             clearInterval(tick);
@@ -237,7 +246,7 @@ function poll(id) {
             return render(id, j.preview);
         }
         if (j.state === "failed")
-            return fail("Job gagal: " + (j.error || "alasan tidak diketahui") + ". Hubungi admin bila berulang.");
+            return fail("Job gagal: " + (j.error || "alasan tidak diketahui") + ". Hubungi admin bila berulang.", { job_id: id, ...j });
         $("stage").textContent = j.stage || (j.state === "queued" ? "Menunggu antrian" : "Memproses");
         $("queue").textContent = j.state === "queued" && (j.queue_pos ?? 0) > 0 ? "Antrian: " + j.queue_pos + " job di depan Anda" : "";
         timer = window.setTimeout(() => poll(id), 3000);
