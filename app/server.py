@@ -82,7 +82,7 @@ def create_app(run_job=None) -> FastAPI:
     async def generate(request: Request, dev: str = Form(""), test: str = Form(""), title: str = Form(""),
                        environment: str = Form("Staging"), scope_note: str = Form(""),
                        swagger_url: list[str] = Form([]), figma_url: list[str] = Form([]),
-                       git_path: list[str] = Form([]), roles: str = Form(""),
+                       git_path: list[str] = Form([]), roles: str = Form(""), fast: str = Form(""),
                        fsd: list[UploadFile] = File(...), figma_file: list[UploadFile] = File([])):
         auth(request)
         clean_list = lambda xs: [x.strip() for x in xs if x.strip()]
@@ -97,7 +97,7 @@ def create_app(run_job=None) -> FastAPI:
                 raise ValueError("title")
             form = JobForm(dev=dev, test=test, title=title.strip(), environment=environment or "Staging",
                            scope_note=scope_note, swagger_urls=swagger_url, figma_urls=figma_url,
-                           roles=roles)
+                           roles=roles, fast=fast == "1")
         except ValidationError:
             raise HTTPException(422, "Isian tidak lengkap")
         except ValueError as e:
@@ -168,7 +168,7 @@ def create_app(run_job=None) -> FastAPI:
         auth(request)
         d = job_dir(job_id)
         st = store.status(job_id)
-        out = {k: st.get(k) for k in ("state", "stage", "queue_pos", "error")}
+        out = {k: st.get(k) for k in ("state", "stage", "queue_pos", "error", "detail")}
         if st.get("state") == "done":
             out["preview"] = preview_data(json.loads((d / "spec.json").read_text(encoding="utf-8")))
         return out

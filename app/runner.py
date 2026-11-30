@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import tempfile
 import threading
+import time
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -32,7 +33,7 @@ def allowed_tools() -> list[str]:
 _SECRETS = ["Read(**/.env*)", "Read(**/*.pem)", "Read(**/*.key)", "Read(**/id_rsa*)"]
 
 
-def claude_args(prompt: str, job_dir: Path, repos: tuple | list = (), swagger_urls: tuple | list = ()) -> list[str]:
+def claude_args(prompt: str, job_dir: Path, repos: tuple | list = (), swagger_urls: tuple | list = (), fast: bool = False) -> list[str]:
     # WebFetch hanya ke host Swagger yang diisi user; tanpa link, tanpa WebFetch.
     hosts = sorted({h for u in swagger_urls if (h := urlparse(u).hostname)})
     tools = [t for t in allowed_tools() if t != "WebFetch"] + [f"WebFetch(domain:{h})" for h in hosts]
@@ -42,7 +43,7 @@ def claude_args(prompt: str, job_dir: Path, repos: tuple | list = (), swagger_ur
             "--allowedTools", *tools, "--add-dir", str(Path(job_dir).resolve()),
             *[x for r in repos for x in ("--add-dir", r)],
             "--disallowedTools", *deny,
-            "--model", os.environ.get("CLAUDE_MODEL", "opus"),
+            "--model", "sonnet" if fast else os.environ.get("CLAUDE_MODEL", "opus"),
             "--permission-mode", "dontAsk", "--no-session-persistence"]
 
 
@@ -117,8 +118,11 @@ def run_job(store: JobStore, job_id: str, form: JobForm,
     claude_cmd = claude_cmd or [find_claude()]
     d = store.dir(job_id)
 
-    def fail(msg: str) -> None:
-        store.set_status(job_id, state="failed", error=clean(msg))
+    def fail(msg: str, **info) -> None:
+        # detail = payload teknis untuk UI/admin: tahap saat gagal + kode keluar/stderr/hasil Claude bila ada
+        detail = {"stage": store.status(job_id).get("stage"), "claude": Path(claude_cmd[0]).name,
+                  **{k: clean(v, 1500) if isinstance(v, str) else v for k, v in info.items() if v not in (None, "")}}
+        store.set_status(job_id, state="failed", error=clean(msg), detail=detail)
 
     if claude_cmd[0].lower().endswith((".cmd", ".bat")):  # prompt multi-baris rusak lewat cmd.exe
         return fail("Claude Code versi npm (.cmd) tidak didukung; pasang versi native (claude.exe) lalu restart server")
@@ -139,10 +143,10 @@ def run_job(store: JobStore, job_id: str, form: JobForm,
     (d / "spec.json").unlink(missing_ok=True)
     with tempfile.TemporaryFile("w+") as err:
         try:
-            proc = subprocess.Popen(claude_cmd + claude_args(build_prompt(form, [f"fsd_{i}.md" for i in range(1, len(uploads) + 1)]), d, list(form.git_repos), form.swagger_urls), cwd=d,
+            proc = subprocess.Popen(claude_cmd + claude_args(build_prompt(form, [f"fsd_{i}.md" for i in range(1, len(uploads) + 1)]), d, list(form.git_repos), form.swagger_urls, form.fast), cwd=d,
                                     stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=err, text=True, encoding="utf-8", errors="replace")
         except OSError as e:
-            return fail(f"Claude Code tidak dapat dijalankan: {e.strerror or type(e).__name__}")
+            return fail(f"Claude Code tidak dapat dijalankan: {e.strerror or type(e).__name__}", os_error=repr(e))
         timed_out = threading.Event()
 
         def kill():
@@ -152,6 +156,7 @@ def run_job(store: JobStore, job_id: str, form: JobForm,
         timer = threading.Timer(timeout, kill)
         timer.start()
         result, steps, figma_ids = None, {"repos": list(form.git_repos)}, set()
+        t0, marks = time.monotonic(), []  # marks: [detik sejak mulai, tahap] tiap tahap berganti, untuk metrics.json
         try:
             for line in proc.stdout:
                 try:
@@ -166,6 +171,8 @@ def run_job(store: JobStore, job_id: str, form: JobForm,
                     result = ev
                 elif (s := stage_of(ev, steps)):
                     store.set_status(job_id, stage=s)
+                    if not marks or marks[-1][1] != s:
+                        marks.append([round(time.monotonic() - t0), s])
             rc = proc.wait()
         finally:
             timer.cancel()
@@ -173,12 +180,15 @@ def run_job(store: JobStore, job_id: str, form: JobForm,
         err.seek(0)
         stderr = err.read()
 
+    (d / "metrics.json").write_text(json.dumps({
+        "seconds": round(time.monotonic() - t0), "stages": marks, "cost_usd": (result or {}).get("total_cost_usd"),
+        "usage": (result or {}).get("usage")}), encoding="utf-8")
     if timed_out.is_set():
-        return fail(f"Timeout: Claude Code melebihi {timeout} detik")
+        return fail(f"Timeout: Claude Code melebihi {timeout} detik", timeout=timeout, stderr=stderr)
     if rc != 0:
-        return fail(f"Claude Code keluar dengan kode {rc}: {stderr}")
+        return fail(f"Claude Code keluar dengan kode {rc}: {stderr}", returncode=rc, stderr=stderr)
     if result and result.get("is_error"):
-        return fail(f"Claude Code melaporkan error: {result.get('result', '')}")
+        return fail(f"Claude Code melaporkan error: {result.get('result', '')}", result=result.get("result"), stderr=stderr)
     store.set_status(job_id, stage="Validasi")
     try:
         finalize(d, form)

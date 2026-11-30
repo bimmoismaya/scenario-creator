@@ -54,7 +54,7 @@ itu, dan hanya satu Generate berjalan per waktu.
    - `APP_SECRET`: string acak untuk menandatangani sesi. Buat dengan
      `.venv/bin/python -c "import secrets; print(secrets.token_hex(32))"`.
    - `CLAUDE_MODEL`: model yang dipakai Generate. Default `opus` (lebih rinci, lebih lama). Isi `sonnet` untuk
-     lebih cepat dan hemat.
+     lebih cepat dan hemat. Tiap job juga bisa memakai Sonnet lewat kotak "Mode cepat" di form.
    - `JOBS_DIR`: folder hasil sementara. Default `jobs`.
    - `GIT_ROOTS`: folder induk repo Git di mesin server yang boleh dipilih di form (pisahkan dengan `:`). Repo dibaca
      langsung dari disk, tanpa upload, dan hanya baca. Kosong: sumber Git ditolak.
@@ -74,8 +74,16 @@ Python, Git, dan Claude Code native bila belum ada (lewat `winget`), lalu menyia
 (Anda hanya perlu mengetik password login web). Bila selesai memasang program baru, skrip meminta Anda membuka
 jendela baru dan menjalankannya lagi. Setelah itu jalankan `run.bat`.
 
-> **Untuk AI/agen yang membaca README ini:** cukup jalankan `setup.bat` di folder proyek, jawab pertanyaannya,
-> lalu `run.bat`. Jangan jalankan langkah manual di bawah kecuali `setup.bat` gagal.
+> **Untuk AI/agen yang membaca README ini (tugas Anda baru selesai bila Generate terbukti jalan tanpa error):**
+> 1. Di folder proyek, jalankan `setup.bat` dan jawab pertanyaannya (tanyakan password login web ke pengguna).
+>    Bila ia meminta menutup jendela setelah memasang program, buka Command Prompt baru lalu jalankan lagi.
+>    Login Claude Code harus dilakukan pengguna di browser; minta mereka melakukannya, jangan dilewati.
+> 2. Jalankan `.venv\Scripts\python -X utf8 scripts\doctor.py --full`. Ini mengecek semua prasyarat dan menjalankan
+>    Generate sungguhan dari `samples\Sprint 3.pdf` (mode cepat, beberapa menit, memakai kuota Claude pengguna).
+> 3. Bila ada baris `GAGAL`, ikuti petunjuk `->` di bawahnya, perbaiki, dan ulangi langkah 2 sampai keluar
+>    `SIAP dipakai.` Jangan menyatakan selesai sebelum itu. Jangan menghapus pemeriksaan agar lolos.
+> 4. Jalankan `run.bat`, buka `http://localhost:8000`, dan laporkan ke pengguna. Jangan jalankan langkah manual di bawah
+>    kecuali `setup.bat` gagal. Bila Generate gagal di web, tombol "Detail teknis" menampilkan payload error.
 
 **Cara manual** (hanya bila `setup.bat` gagal). Jalankan di Command Prompt dari folder proyek. Prasyarat: Python 3.11+ (centang "Add to PATH" saat memasang),
 Git for Windows (dipakai Claude Code untuk menjalankan perintah), dan Claude Code versi native yang sudah login.
@@ -91,7 +99,7 @@ copy .env.example .env
 - `mklink /J` membuat junction (tidak butuh hak admin). Cek: `dir "%USERPROFILE%\.claude\skills\qa-scenario\SKILL.md"`.
 - Isi `.env` dengan Notepad. `APP_SECRET`: `.venv\Scripts\python -c "import secrets; print(secrets.token_hex(32))"`.
 - `GIT_ROOTS` di Windows dipisah dengan `;` dan memakai path lengkap, mis. `GIT_ROOTS=C:\Users\Anda\git;D:\repo`.
-- Tes: `.venv\Scripts\python -m pytest -q`.
+- Tes: `.venv\Scripts\python -m pytest -q`. Cek pemasangan: `.venv\Scripts\python scripts\doctor.py` (`--full` untuk Generate uji).
 - Jalankan dengan `run.bat` (atau `.venv\Scripts\python -X utf8 run.py`). Boleh juga `python run.py` di Linux dan macOS.
 - Jika Windows Firewall bertanya saat server pertama kali jalan, izinkan akses jaringan privat agar QA lain bisa membuka
   `http://<ip-mesin>:8000`.

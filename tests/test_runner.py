@@ -161,6 +161,7 @@ def test_npm_cmd_rejected(tmp_path):
     run_job(s, jid, FORM, [r"C:\\npm\\claude.cmd"])
     st = s.status(jid)
     assert st["state"] == "failed" and "native" in st["error"]
+    assert st["detail"]["claude"].endswith("claude.cmd") and "stage" in st["detail"]
 
 
 def test_existing_fsd_text_not_reparsed(tmp_path, monkeypatch):
@@ -170,3 +171,10 @@ def test_existing_fsd_text_not_reparsed(tmp_path, monkeypatch):
     run_job(s, jid, FORM, FAKE)
     assert s.status(jid)["state"] == "done"
     assert (s.dir(jid) / "fsd_1.md").read_text() == "sudah dikonversi server"
+
+
+def test_claude_args_fast_pakai_sonnet(monkeypatch, tmp_path):
+    from app.runner import claude_args
+    monkeypatch.setenv("CLAUDE_MODEL", "opus")
+    a = claude_args("p", tmp_path, fast=True)
+    assert a[a.index("--model") + 1] == "sonnet"

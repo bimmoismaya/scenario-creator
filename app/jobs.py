@@ -23,6 +23,7 @@ class JobForm(BaseModel):
     figma_files: list[str] = []  # path relatif di folder job: gambar PNG dan PDF hasil unggahan
     git_repos: dict[str, str] = {}  # path folder di server -> nama folder, mis. {"/home/u/git/myrepo": "myrepo"}
     roles: str = Field("", max_length=500)
+    fast: bool = False  # True: model Sonnet (lebih cepat, analisa kurang dalam); False: CLAUDE_MODEL
 
 
 class JobStore:
