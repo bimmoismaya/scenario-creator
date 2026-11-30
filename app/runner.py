@@ -106,9 +106,15 @@ def stage_of(ev: dict, n: dict | None = None) -> str | None:
     return stage
 
 
+def find_claude() -> str:
+    # Installer native menaruh claude di ~/.local/bin; PATH server yang dibuka sebelum install belum memuatnya.
+    local = Path.home() / ".local" / "bin" / ("claude.exe" if os.name == "nt" else "claude")
+    return shutil.which("claude") or (str(local) if local.exists() else "claude")
+
+
 def run_job(store: JobStore, job_id: str, form: JobForm,
             claude_cmd: list[str] | None = None, timeout: int = TIMEOUT) -> None:
-    claude_cmd = claude_cmd or [shutil.which("claude") or "claude"]
+    claude_cmd = claude_cmd or [find_claude()]
     d = store.dir(job_id)
 
     def fail(msg: str) -> None:
