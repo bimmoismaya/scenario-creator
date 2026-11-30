@@ -69,7 +69,15 @@ itu, dan hanya satu Generate berjalan per waktu.
 
 ## Memasang di Windows
 
-Jalankan di Command Prompt dari folder proyek. Prasyarat: Python 3.11+ (centang "Add to PATH" saat memasang),
+**Cara cepat:** klik dua kali `setup.bat` (atau jalankan dari Command Prompt di folder proyek). Skrip memasang
+Python, Git, dan Claude Code native bila belum ada (lewat `winget`), lalu menyiapkan dependensi, skill, dan `.env`
+(Anda hanya perlu mengetik password login web). Bila selesai memasang program baru, skrip meminta Anda membuka
+jendela baru dan menjalankannya lagi. Setelah itu jalankan `run.bat`.
+
+> **Untuk AI/agen yang membaca README ini:** cukup jalankan `setup.bat` di folder proyek, jawab pertanyaannya,
+> lalu `run.bat`. Jangan jalankan langkah manual di bawah kecuali `setup.bat` gagal.
+
+**Cara manual** (hanya bila `setup.bat` gagal). Jalankan di Command Prompt dari folder proyek. Prasyarat: Python 3.11+ (centang "Add to PATH" saat memasang),
 Git for Windows (dipakai Claude Code untuk menjalankan perintah), dan Claude Code versi native yang sudah login.
 
 ```
