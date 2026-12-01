@@ -5,20 +5,20 @@ dilewati harus karena memang tidak berlaku, bukan karena terlupa.
 
 ## 1. Analisa sumber (lakukan sebelum menulis case)
 
-Bandingkan tiga sumber untuk tiap AC dan catat setiap selisih di `analysis` spec:
+Bandingkan sumber yang tersedia (FSD saja, atau FSD + Figma + API Doc) untuk tiap AC dan catat setiap selisih di `analysis` spec:
 
 - **FSD vs FSD**: istilah/angka yang berbeda antar AC (mis. `>=` di satu AC, `>` di AC lain), salah
   salin dari AC lain (nama endpoint, nama halaman), bagian "Out of Scope" yang bertentangan dengan isi dokumen.
 - **FSD vs Figma**: label, urutan elemen, empty state, popup copy, elemen yang ada di satu sumber saja
   (mis. FSD bilang kamera saja, Figma menampilkan tombol Upload).
-- **FSD vs API Contract**: nama field, tipe, wajib/tidak, format item (`string` vs objek),
+- **FSD vs API Doc**: nama field, tipe, wajib/tidak, format item (`string` vs objek),
   content-type, batas ukuran file, pesan response.
 - **Gap**: perilaku yang tidak didefinisikan di mana pun (input kosong, batas waktu, akses tanpa izin,
   data legacy, versi aplikasi lama). Tetap tulis case-nya; Expected = perilaku yang paling aman dan
   tandai Notes `Perlu verifikasi`.
 - **Risiko bisnis**: efek samping lintas fitur (mis. submit satu fitur ikut mengubah data fitur lain).
 
-- **Konflik**: sumber bertentangan. Expected mengikuti sumber paling otoritatif (FSD > Figma > Swagger);
+- **Konflik**: sumber bertentangan. Expected mengikuti sumber paling otoritatif (FSD > Figma > API Doc);
   catat kedua versi.
 - **Nilai hilang**: ambang, batas, toleransi, interval, ukuran maksimum, atau format pesan yang
   dibutuhkan tapi tidak ada di sumber. Case memakai placeholder `<NAMA_NILAI>`.
@@ -28,7 +28,12 @@ Bandingkan tiga sumber untuk tiap AC dan catat setiap selisih di `analysis` spec
 Kategori `analysis`: `Diskrepansi`, `Ambigu`, `Gap`, `Risiko`, `Typo FSD`, `Konflik`, `Nilai hilang`, `Input gagal`. Confidence:
 `High` (tertulis jelas di dua sumber yang bertentangan), `Medium` (inferensi kuat), `Low` (dugaan).
 
+Bila hanya FSD yang ada, kolom Figma dan API Doc dilewati tanpa temuan: gali FSD sendiri (aturan, field, status,
+validasi, kondisi gagal).
+
 ## 2. Checklist wajib per jenis elemen
+
+Scenario tidak mencantumkan API. Butir yang berasal dari API Doc ditulis sebagai perilaku UI/data; detail API hanya ke Analisa.
 
 Turunkan case dari inventaris elemen. Lewati butir hanya bila memang tidak relevan, dan sebutkan
 alasannya di laporan.
@@ -39,7 +44,7 @@ alasannya di laporan.
 | Tabel / list | kolom dan urutannya; empty state; pagination; search ada hasil dan tanpa hasil; filter tunggal; kombinasi filter; reset filter; export (ada data dan tanpa data); detail baris |
 | Card / angka | nilai sesuai sumber data; nilai 0; nilai maksimum atau melebihi kapasitas; berubah setelah aksi; klik navigasi |
 | Tombol aksi | sukses; gagal; status loading; klik ganda (hanya satu request); tombol nonaktif saat proses |
-| Endpoint API | sukses (kode dan pesan sesuai contract); field wajib hilang (satu case per field); tipe salah; ID tidak ada; duplikat; tanpa token (401); role tidak berhak (403); file terlalu besar atau tipe tidak didukung; rate limit bila didefinisikan |
+| Operasi data (dulu "Endpoint API") | sukses dan pesan sesuai FSD/API Doc; field wajib kosong (satu case per field); tipe salah; data tidak ada; duplikat; tanpa login; role tidak berhak; file terlalu besar atau tipe tidak didukung. Ditulis dari sisi user/data, tanpa endpoint, method, atau status code |
 | Event / async | terjadi di atas ambang; tidak terjadi di bawah ambang; transisi status dan kembali; gagal kirim; konsistensi lintas layer |
 | Perhitungan | hitung manual dengan contoh angka dan satuan; nilai 0; pembulatan; konversi satuan ditulis eksplisit |
 
@@ -72,9 +77,9 @@ alasannya di laporan.
 - Kontrol akses: tombol tersembunyi untuk role tanpa izin **dan** request langsung ke endpoint ditolak.
 - Regresi tampilan halaman existing.
 
-## 6. API (per endpoint di API Contract)
+## 6. Perilaku API (hanya sebagai bahan analisa; tidak ditulis sebagai case ber-API)
 
-- Happy path: status code, `success`, `message`, struktur dan tipe tiap field sama dengan contract.
+- Happy path: struktur, tipe, dan aturan field sama dengan API Doc; turunkan menjadi verifikasi di UI/data.
 - Auth: tanpa token, token invalid/kedaluwarsa → 401.
 - Method salah → 405 (P2).
 - Validasi body: field wajib hilang, tipe salah, array kosong, nilai di luar enum → 422 (atau perilaku

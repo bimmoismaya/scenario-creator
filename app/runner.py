@@ -10,7 +10,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from app import figma_quota
-from app.finalize import FinalizeError, finalize
+from app.finalize import FinalizeError, finalize, finalize_report, write_auto_check
 from app.jobs import JobForm, JobStore
 from app.prompt import build_prompt
 from app.sources import fsd_to_text
@@ -23,9 +23,12 @@ _FIGMA = ["create_session", "get_metadata", "get_design_context", "get_screensho
 # "Write(*)" hanya berlaku di working directory (= folder job); repo tidak ditambahkan lewat --add-dir
 # sehingga Claude tidak bisa menulis ke skill/skrip. Uji nyata: aturan "Write(spec.json)" ditolak semua.
 # Bash: wildcard di tengah agar tanda kutip pada path skrip tidak memutus pencocokan.
-def allowed_tools() -> list[str]:
-    return ["Skill", "Read", "Write(*)", "WebFetch", "Glob", "Grep",
-            "Bash(*build_scenario.py* spec.json --check)",
+# Bash hanya untuk skrip pemeriksa tiap mode; Baca dan Review FSD tanpa Bash.
+_BASH = {"generate": ["Bash(*build_scenario.py* spec.json --check)"], "check": ["Bash(*check_scenario.py* spec.json)"]}
+
+
+def allowed_tools(mode: str = "generate") -> list[str]:
+    return ["Skill", "Read", "Write(*)", "WebFetch", "Glob", "Grep", *_BASH.get(mode, []),
             *[f"mcp__claude_ai_Figma__{t}" for t in _FIGMA]]
 
 
@@ -33,10 +36,10 @@ def allowed_tools() -> list[str]:
 _SECRETS = ["Read(**/.env*)", "Read(**/*.pem)", "Read(**/*.key)", "Read(**/id_rsa*)"]
 
 
-def claude_args(prompt: str, job_dir: Path, repos: tuple | list = (), swagger_urls: tuple | list = (), fast: bool = False) -> list[str]:
+def claude_args(prompt: str, job_dir: Path, repos: tuple | list = (), swagger_urls: tuple | list = (), fast: bool = False, mode: str = "generate") -> list[str]:
     # WebFetch hanya ke host Swagger yang diisi user; tanpa link, tanpa WebFetch.
     hosts = sorted({h for u in swagger_urls if (h := urlparse(u).hostname)})
-    tools = [t for t in allowed_tools() if t != "WebFetch"] + [f"WebFetch(domain:{h})" for h in hosts]
+    tools = [t for t in allowed_tools(mode) if t != "WebFetch"] + [f"WebFetch(domain:{h})" for h in hosts]
     # Repo dibaca langsung dari disk; Edit(...) menolak semua penulisan ke repo (deny menang atas "Write(*)").
     deny = [*_SECRETS, *[f"Edit(/{Path(r).as_posix()}/**)" for r in repos]]
     return ["-p", prompt, "--output-format", "stream-json", "--verbose",
@@ -84,7 +87,9 @@ def stage_of(ev: dict, n: dict | None = None) -> str | None:
         elif b.get("type") == "tool_use":
             name, inp = str(b.get("name", "")), b.get("input")
             path = Path(str((inp or {}).get("file_path", "")) if isinstance(inp, dict) else "").name
-            if name == "Write":
+            if name == "Write" and path == "report.md":
+                stage = "Menulis laporan"
+            elif name == "Write":
                 n["w"] = n.get("w", 0) + 1
                 stage = f"Menulis case (berkas ke-{n['w']})"
             elif name == "Bash":
@@ -127,23 +132,34 @@ def run_job(store: JobStore, job_id: str, form: JobForm,
     if claude_cmd[0].lower().endswith((".cmd", ".bat")):  # prompt multi-baris rusak lewat cmd.exe
         return fail("Claude Code versi npm (.cmd) tidak didukung; pasang versi native (claude.exe) lalu restart server")
     store.set_status(job_id, state="running", stage="Membaca sumber", queue_pos=0)
-    # Urut numerik menurut awalan "{i}_" dari server ("10_x" sesudah "2_x").
-    num = lambda p: (int(m[1]) if (m := re.match(r"(\d+)_", p.name)) else 10**9, p.name)
-    uploads = sorted((p for p in d.iterdir() if p.suffix.lower() in (".docx", ".pdf")), key=num)
-    if not uploads:
-        return fail("File FSD tidak ditemukan di folder job")
-    try:
-        for i, u in enumerate(uploads, 1):
-            if not (d / f"fsd_{i}.md").exists():  # server sudah mengonversi saat upload; jangan parse ulang
-                (d / f"fsd_{i}.md").write_text(fsd_to_text(u), encoding="utf-8")
-    except ValueError as e:
-        return fail(str(e))
+    mode = form.mode
+    if mode == "check":  # spec dan FSD teks disalin server dari job asal; tidak ada unggahan
+        fsd_md = sorted(d.glob("fsd_*.md"), key=lambda p: int(re.sub(r"\D", "", p.stem) or 0))
+        if not fsd_md or not (d / "spec.json").exists():
+            return fail("Job asal tidak lengkap: spec.json atau FSD tidak ditemukan")
+        try:
+            write_auto_check(d)
+        except FinalizeError as e:
+            return fail(str(e))
+    else:
+        # Urut numerik menurut awalan "{i}_" dari server ("10_x" sesudah "2_x").
+        num = lambda p: (int(m[1]) if (m := re.match(r"(\d+)_", p.name)) else 10**9, p.name)
+        uploads = sorted((p for p in d.iterdir() if p.suffix.lower() in (".docx", ".pdf")), key=num)
+        if not uploads:
+            return fail("File FSD tidak ditemukan di folder job")
+        try:
+            for i, u in enumerate(uploads, 1):
+                if not (d / f"fsd_{i}.md").exists():  # server sudah mengonversi saat upload; jangan parse ulang
+                    (d / f"fsd_{i}.md").write_text(fsd_to_text(u), encoding="utf-8")
+        except ValueError as e:
+            return fail(str(e))
+        fsd_md = [d / f"fsd_{i}.md" for i in range(1, len(uploads) + 1)]
+        (d / "spec.json").unlink(missing_ok=True)
     (d / "input.json").write_text(form.model_dump_json(), encoding="utf-8")
-
-    (d / "spec.json").unlink(missing_ok=True)
+    (d / "report.md").unlink(missing_ok=True)
     with tempfile.TemporaryFile("w+") as err:
         try:
-            proc = subprocess.Popen(claude_cmd + claude_args(build_prompt(form, [f"fsd_{i}.md" for i in range(1, len(uploads) + 1)]), d, list(form.git_repos), form.swagger_urls, form.fast), cwd=d,
+            proc = subprocess.Popen(claude_cmd + claude_args(build_prompt(form, [p.name for p in fsd_md]), d, list(form.git_repos), form.swagger_urls, form.fast, mode), cwd=d,
                                     stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=err, text=True, encoding="utf-8", errors="replace")
         except OSError as e:
             return fail(f"Claude Code tidak dapat dijalankan: {e.strerror or type(e).__name__}", os_error=repr(e))
@@ -191,7 +207,7 @@ def run_job(store: JobStore, job_id: str, form: JobForm,
         return fail(f"Claude Code melaporkan error: {result.get('result', '')}", result=result.get("result"), stderr=stderr)
     store.set_status(job_id, stage="Validasi")
     try:
-        finalize(d, form)
+        finalize(d, form) if mode == "generate" else finalize_report(d)
     except FinalizeError as e:
         return fail(str(e))
     store.set_status(job_id, state="done", stage="Selesai", error=None)

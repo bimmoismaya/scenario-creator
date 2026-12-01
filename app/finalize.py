@@ -80,7 +80,41 @@ def finalize(job_dir: Path, form: "JobForm") -> Path:
     if r.returncode != 0:
         raise FinalizeError((r.stdout + r.stderr).strip() or "build_scenario gagal")
     _recalc(out)
+    try:
+        write_auto_check(job_dir)
+    except FinalizeError:
+        pass  # pemeriksaan otomatis tambahan; jangan menggagalkan Excel yang sudah jadi
     return out
+
+
+@cache
+def _check_module():
+    import importlib.util
+    sp = importlib.util.spec_from_file_location("check_scenario", BUILD.with_name("check_scenario.py"))
+    mod = importlib.util.module_from_spec(sp)
+    sp.loader.exec_module(mod)
+    return mod
+
+
+def write_auto_check(job_dir: Path) -> str:
+    """Pemeriksaan tanpa model atas spec.json; ditulis ke auto_check.md dan dikembalikan sebagai teks."""
+    job_dir = Path(job_dir)
+    try:
+        spec = _build_module().load_spec(job_dir / "spec.json")
+        mod = _check_module()
+        md = mod.report_md(mod.check_spec(spec), str(spec.get("meta", {}).get("feature_title", "")))
+    except (ValueError, KeyError, TypeError) as e:
+        raise FinalizeError(f"pemeriksaan otomatis gagal: {e}")
+    (job_dir / "auto_check.md").write_text(md, encoding="utf-8")
+    return md
+
+
+def finalize_report(job_dir: Path) -> Path:
+    """Mode Baca FSD, Review FSD, Cek Scenario: hasilnya report.md yang ditulis Claude."""
+    p = Path(job_dir) / "report.md"
+    if not p.exists() or not p.read_text(encoding="utf-8", errors="replace").strip():
+        raise FinalizeError("report.md tidak ditemukan atau kosong")
+    return p
 
 
 def preview_data(spec: dict) -> dict:
@@ -95,6 +129,5 @@ def preview_data(spec: dict) -> dict:
         },
         "skenario": spec.get("sections", []),
         "analisa": spec.get("analysis", []),
-        "bugs": spec.get("bugs", []),
         "peringatan": [str(w) for w in warns],
     }

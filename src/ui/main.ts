@@ -3,18 +3,22 @@ interface Section { title: string; cases?: Case[] }
 interface Finding { category?: string; ref?: string; source?: string; confidence?: string; finding?: string; impact?: string; question?: string; cases?: string }
 interface Preview {
   statistic?: { total?: number; type?: Counts; priority?: Counts; platform?: Counts };
-  skenario?: Section[]; analisa?: Finding[]; bugs?: Record<string, unknown>[]; peringatan?: unknown[];
+  skenario?: Section[]; analisa?: Finding[]; peringatan?: unknown[];
 }
 type Counts = Record<string, number>;
-type Tab = "statistic" | "skenario" | "analisa" | "bugs";
+type Tab = "statistic" | "skenario" | "analisa" | "cek";
+type Mode = "read" | "review" | "check" | "generate";
 interface Source { id: string; label: string; note: string; type: string; accept?: string; ph?: string; dir?: boolean }
-interface JobStatus { state: string; stage?: string; queue_pos?: number; error?: string; preview?: Preview }
+interface JobStatus { state: string; stage?: string; queue_pos?: number; error?: string; preview?: Preview; mode?: Mode; cek?: string; report?: string }
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-const TABS: [Tab, string][] = [["statistic", "Statistic"], ["skenario", "Skenario"], ["analisa", "Analisa"], ["bugs", "Bug List"]];
+const TABS: [Tab, string][] = [["statistic", "Statistic"], ["skenario", "Skenario"], ["analisa", "Analisa"], ["cek", "Cek otomatis"]];
 let timer: number | undefined;
 let preview: Preview = {};
 let current: Tab = "statistic";
+let cekText = "";
+let lastJob = "";
+const MODE_BTN: Record<Mode, string> = { read: "Baca FSD", review: "Review FSD", check: "Cek Scenario", generate: "Generate skenario" };
 
 // Semua teks dari spec lewat node teks DOM, bukan markup mentah.
 function el(tag: string, props?: Record<string, string> | null, ...kids: unknown[]): HTMLElement {
@@ -121,7 +125,7 @@ const filesOf = (id: string) => inputs(id).flatMap(i => [...(i.files ?? [])]);
 const fsdFiles = () => filesOf("fsd");
 
 function showLogin() { try { sessionStorage.removeItem("in"); } catch (e) {} show("app", false); show("login", true); }
-function showApp() { try { sessionStorage.setItem("in", "1"); } catch (e) {} show("login", false); show("app", true); loadQuota(); }
+function showApp() { try { sessionStorage.setItem("in", "1"); } catch (e) {} show("login", false); show("app", true); loadQuota(); loadVersion(); }
 let signedIn = false; try { signedIn = sessionStorage.getItem("in") === "1"; } catch (e) {}
 signedIn ? showApp() : showLogin();
 
@@ -133,25 +137,57 @@ $("loginForm").addEventListener("submit", async ev => {
   showErr("loginErr", r.status === 429 ? "Terlalu banyak percobaan salah. Coba lagi 5 menit lagi." : "Password salah.");
 });
 
-function setBusy(b: boolean) { const g = $<HTMLButtonElement>("generate"); g.disabled = b; g.textContent = b ? "Sedang diproses..." : "Generate skenario"; }
 const field = (id: string) => $<HTMLInputElement>(id);
+const modeNow = (): Mode => (document.querySelector("input[name=mode]:checked") as HTMLInputElement | null)?.value as Mode ?? "generate";
+function setBusy(b: boolean) { const g = $<HTMLButtonElement>("generate"); g.disabled = b; g.textContent = b ? "Sedang diproses..." : MODE_BTN[modeNow()]; }
 
+// Mode aktif hanya bila inputnya ada: Baca/Review/Generate butuh FSD; Cek Scenario butuh ID job Generate.
+function updateModes() {
+  const hasFsd = fsdFiles().length > 0, hasJob = /^[0-9a-f]{12}$/.test(field("source_job").value.trim());
+  const radios = [...document.querySelectorAll<HTMLInputElement>("input[name=mode]")];
+  for (const r of radios) r.disabled = r.value === "check" ? !hasJob : !hasFsd;
+  if (!radios.some(r => r.checked && !r.disabled)) {
+    const first = radios.find(r => !r.disabled);
+    if (first) first.checked = true;
+  }
+  const m = modeNow();
+  document.querySelectorAll(".gen-only").forEach(e => e.classList.toggle("hidden", m !== "generate"));
+  document.querySelectorAll(".src-only").forEach(e => e.classList.toggle("hidden", m === "check"));
+  document.querySelectorAll(".check-only").forEach(e => e.classList.toggle("hidden", m !== "check"));
+  setBusy(false);
+}
+document.querySelectorAll("input[name=mode]").forEach(r => r.addEventListener("change", updateModes));
+$("fsd").addEventListener("change", updateModes);
+$("fsd").addEventListener("click", () => setTimeout(updateModes));
+field("source_job").addEventListener("input", updateModes);
 $("form").addEventListener("submit", async ev => {
-  ev.preventDefault(); showErr("formErr", "");
+  ev.preventDefault(); showErr("formErr", ""); show("errPayload", false);
+  const mode = modeNow(), fd = new FormData();
+  fd.append("mode", mode);
+  if (field("fast").checked) fd.append("fast", "1");
+  if (mode === "check") {
+    const id = field("source_job").value.trim();
+    if (!/^[0-9a-f]{12}$/.test(id)) return showErr("formErr", "Isi ID job Generate (12 karakter) yang akan dicek.");
+    fd.append("source_job", id);
+    return launch(fd);
+  }
   const files = fsdFiles();
-  if (!field("dev").value || !field("test").value || !field("title").value.trim()) return showErr("formErr", "Sprint dev, sprint testing, dan judul wajib diisi.");
+  if (mode === "generate" && (!field("dev").value || !field("test").value || !field("title").value.trim())) return showErr("formErr", "Sprint dev, sprint testing, dan judul wajib diisi.");
   if (!files.length) return showErr("formErr", "Pilih minimal satu file FSD (.docx atau .pdf).");
   for (const f of files) {
     if (!/\.(docx|pdf)$/i.test(f.name)) return showErr("formErr", "Ekstensi FSD harus .docx atau .pdf: " + f.name);
     if (f.size > 20 * 1024 * 1024) return showErr("formErr", "File FSD lebih dari 20 MB: " + f.name);
   }
-  const fd = new FormData();
   for (const k of ["dev", "test", "title", "environment", "scope_note", "roles"]) fd.append(k, field(k).value.trim());
   const byLink = figmaMode() === "url", figma: File[] = byLink ? [] : filesOf("figma_file");
   for (const f of figma) if (f.size > 50 * 1024 * 1024) return showErr("formErr", "File Figma lebih dari 50 MB: " + f.name);
   for (const k of byLink ? ["swagger_url", "figma_url", "git_path"] : ["swagger_url", "git_path"]) vals(k).forEach(v => fd.append(k, v));
   figma.forEach(f => fd.append("figma_file", f));
   files.forEach(f => fd.append("fsd", f));
+  launch(fd);
+});
+
+async function launch(fd: FormData) {
   setBusy(true); show("result", false); show("progress", true);
   $("stage").textContent = "Mengunggah..."; $("queue").textContent = "";
   const r = await fetch("/api/generate", { method: "POST", body: fd }).catch(() => null);
@@ -159,12 +195,15 @@ $("form").addEventListener("submit", async ev => {
   if (r.status === 401) { fail(""); return showLogin(); }
   if (!r.ok) {
     const m: Record<number, string> = { 413: "File lebih dari 20 MB.", 422: "Isian belum lengkap atau jenis file salah." };
-    const d = r.status === 422 ? (await r.json().catch(() => null) as { detail?: unknown } | null)?.detail : null;
-    return fail(typeof d === "string" ? d : m[r.status] || "Gagal memulai job (HTTP " + r.status + ").");
+    const body = await r.text().catch(() => "");
+    let json: { detail?: unknown } | null = null;
+    try { json = JSON.parse(body); } catch { }
+    const d = r.status === 422 ? json?.detail : null;
+    return fail(typeof d === "string" ? d : m[r.status] || "Gagal memulai job (HTTP " + r.status + ").", { http: r.status, body: json ?? body.slice(0, 1000) });
   }
   const { job_id } = await r.json() as { job_id: string };
   startClock(); poll(job_id);
-});
+}
 
 // Waktu berjalan terus bertambah agar tahap yang lama tidak terlihat macet.
 let tick: number | undefined;
@@ -173,27 +212,83 @@ function startClock() {
   const draw = () => { const s = Math.floor((Date.now() - t0) / 1000); $("elapsed").textContent = `Berjalan ${Math.floor(s / 60)} menit ${s % 60} detik`; };
   draw(); tick = window.setInterval(draw, 1000);
 }
-function fail(msg: string) { loadQuota(); clearInterval(tick); clearTimeout(timer); setBusy(false); show("progress", false); showErr("formErr", msg); }
+function fail(msg: string, payload?: unknown) {
+  $("errPayload").querySelector("pre")!.textContent = payload ? JSON.stringify(payload, null, 2) : "";
+  show("errPayload", !!payload);
+  loadQuota(); clearInterval(tick); clearTimeout(timer); setBusy(false); show("progress", false); showErr("formErr", msg);
+}
 
 function poll(id: string) {
   clearTimeout(timer);
   fetch("/api/jobs/" + encodeURIComponent(id)).then(async r => {
     if (r.status === 401) { fail(""); return showLogin(); }
-    if (!r.ok) return fail("Status job tidak bisa dibaca (HTTP " + r.status + ").");
+    if (!r.ok) return fail("Status job tidak bisa dibaca (HTTP " + r.status + ").", { http: r.status, job_id: id });
     const j = await r.json() as JobStatus;
-    if (j.state === "done") { clearInterval(tick); setBusy(false); show("progress", false); loadQuota(); return render(id, j.preview); }
-    if (j.state === "failed") return fail("Job gagal: " + (j.error || "alasan tidak diketahui") + ". Hubungi admin bila berulang.");
+    if (j.state === "done") { clearInterval(tick); setBusy(false); show("progress", false); loadQuota(); return render(id, j); }
+    if (j.state === "failed") return fail("Job gagal: " + (j.error || "alasan tidak diketahui") + ". Hubungi admin bila berulang.", { job_id: id, ...j });
     $("stage").textContent = j.stage || (j.state === "queued" ? "Menunggu antrian" : "Memproses");
     $("queue").textContent = j.state === "queued" && (j.queue_pos ?? 0) > 0 ? "Antrian: " + j.queue_pos + " job di depan Anda" : "";
     timer = window.setTimeout(() => poll(id), 3000);
   }).catch(() => { timer = window.setTimeout(() => poll(id), 3000); });
 }
 
-function render(id: string, p?: Preview) {
-  preview = p || {}; current = "statistic";
+function render(id: string, j: JobStatus) {
+  const mode = j.mode ?? "generate";
+  lastJob = id; preview = j.preview || {}; cekText = j.cek || ""; current = "statistic";
+  const gen = mode === "generate";
   $<HTMLAnchorElement>("download").href = "/api/jobs/" + encodeURIComponent(id) + "/download";
-  drawWarn(); show("result", true); drawTabs(); drawPanel();
+  $("download").firstElementChild!.textContent = gen ? "Unduh Excel" : "Unduh laporan (.md)";
+  $("job_id_note").textContent = gen ? "ID job (untuk Cek Scenario): " + id : "";
+  show("job_id_note", gen); show("run_check", gen);
+  show("tabs", gen);
+  drawWarn(); show("result", true);
+  if (gen) { drawTabs(); drawPanel(); } else $("panel").replaceChildren(md(j.report || "Laporan kosong."));
   $("result").scrollIntoView({ behavior: "smooth" });
+}
+$("run_check").addEventListener("click", () => {
+  if (!lastJob) return;
+  const fd = new FormData(); fd.append("mode", "check"); fd.append("source_job", lastJob);
+  if (field("fast").checked) fd.append("fast", "1");
+  launch(fd);
+});
+
+// Markdown seperlunya (judul, daftar, tabel, tebal, kode) lewat node DOM, bukan markup mentah.
+function inline(t: string): (string | HTMLElement)[] {
+  return t.split(/(\*\*[^*]+\*\*|`[^`]+`)/).filter(Boolean).map(p =>
+    p.startsWith("**") && p.endsWith("**") && p.length > 4 ? el("b", null, p.slice(2, -2))
+    : p.startsWith("`") && p.endsWith("`") && p.length > 2 ? el("code", null, p.slice(1, -1)) : p);
+}
+function md(text: string): HTMLElement {
+  const out = el("div", { class: "md" }), lines = text.replace(/\r/g, "").split("\n");
+  let i = 0;
+  while (i < lines.length) {
+    const ln = lines[i], t = ln.trim();
+    let m: RegExpMatchArray | null;
+    if (!t) { i++; continue; }
+    if ((m = t.match(/^(#{1,4})\s+(.*)$/))) { out.append(el("h" + Math.min(m[1].length + 1, 4), null, inline(m[2]))); i++; continue; }
+    if (t.startsWith("|")) {
+      const rows: string[][] = [];
+      while (i < lines.length && lines[i].trim().startsWith("|")) {
+        const cells = lines[i].trim().replace(/^\||\|$/g, "").split("|").map(c => c.trim());
+        if (!cells.every(c => /^:?-{2,}:?$/.test(c))) rows.push(cells);
+        i++;
+      }
+      const [head, ...body] = rows;
+      out.append(el("div", { class: "tw" }, el("table", null, el("thead", null, el("tr", null, head.map(c => el("th", null, inline(c))))),
+        el("tbody", null, body.map(r => el("tr", null, r.map(c => el("td", null, inline(c)))))))));
+      continue;
+    }
+    if (/^([-*]|\d+\.)\s+/.test(t)) {
+      const ordered = /^\d+\./.test(t), items: HTMLElement[] = [];
+      while (i < lines.length && /^\s*([-*]|\d+\.)\s+/.test(lines[i])) { items.push(el("li", null, inline(lines[i].trim().replace(/^([-*]|\d+\.)\s+/, "")))); i++; }
+      out.append(el(ordered ? "ol" : "ul", null, items));
+      continue;
+    }
+    const para: string[] = [];
+    while (i < lines.length && lines[i].trim() && !/^(#{1,4}\s|\||([-*]|\d+\.)\s)/.test(lines[i].trim())) para.push(lines[i++].trim());
+    out.append(el("p", null, inline(para.join(" "))));
+  }
+  return out;
 }
 function drawWarn() {
   const w = $("warn"), items = (preview.peringatan || []).filter((x): x is string => typeof x === "string");
@@ -203,16 +298,16 @@ function drawWarn() {
 function drawTabs() {
   const t = $("tabs"); t.replaceChildren();
   for (const [k, name] of TABS) {
-    const n = k === "statistic" ? "" : " (" + countOf(k) + ")";
+    const n = k === "statistic" || k === "cek" ? "" : " (" + countOf(k) + ")";
     const b = el("button", { type: "button", role: "tab", "aria-selected": String(k === current) }, name + n);
     b.onclick = () => { current = k; drawTabs(); drawPanel(); };
     t.append(b);
   }
 }
-const countOf = (k: Tab) => k === "skenario" ? (preview.skenario || []).reduce((a, s) => a + (s.cases || []).length, 0) : (preview[k as "analisa" | "bugs"] || []).length;
+const countOf = (k: Tab) => k === "skenario" ? (preview.skenario || []).reduce((a, s) => a + (s.cases || []).length, 0) : k === "analisa" ? (preview.analisa || []).length : 0;
 const empty = (msg: string) => el("p", { class: "hint" }, msg);
 
-const panels: Record<Tab, () => HTMLElement> = { statistic, skenario, analisa, bugs };
+const panels: Record<Tab, () => HTMLElement> = { statistic, skenario, analisa, cek };
 function drawPanel() { $("panel").replaceChildren(panels[current]()); }
 
 function statistic() {
@@ -254,11 +349,47 @@ function analisa() {
     x.question ? el("p", null, el("span", { class: "k" }, "Pertanyaan: "), x.question) : null,
     x.cases ? el("p", { class: "k" }, "Case terkait: " + x.cases) : null)));
 }
-function bugs() {
-  const b = preview.bugs || [];
-  if (!b.length) return empty("Belum ada bug tercatat. Daftar ini diisi tester saat pengujian.");
-  const keys = Object.keys(b[0]);
-  return el("div", { class: "tw" }, el("table", null,
-    el("thead", null, el("tr", null, keys.map(k => el("th", null, k)))),
-    el("tbody", null, b.map(r => el("tr", null, keys.map(k => el("td", null, r[k])))))));
+function cek() { return md(cekText || "Pemeriksaan otomatis tidak tersedia untuk job ini."); }
+
+updateModes();
+
+// Update aplikasi dari Git: cek versi, konfirmasi, tarik perubahan, tunggu server restart, muat ulang.
+interface Upd { commit: string; date: string; subject: string; behind: number; changes: string[]; dirty: boolean; busy?: boolean; boot?: string; updated?: boolean; restarting?: boolean; detail?: string }
+const updMsg = (m: string) => { $("updateMsg").textContent = m; show("updateMsg", !!m); };
+async function loadVersion() {
+  const r = await fetch("/api/update").catch(() => null);
+  if (!r || !r.ok) return;
+  const u = await r.json() as Upd;
+  $("version").textContent = `Versi ${u.commit} (${u.date})` + (u.behind ? ` - ${u.behind} update tersedia` : "");
+  show("version", true); show("update", u.behind > 0);  // tombol hanya muncul bila ada update baru
 }
+setInterval(() => { if (!$("app").classList.contains("hidden")) loadVersion(); }, 10 * 60 * 1000);
+$("update").addEventListener("click", async () => {
+  const b = $<HTMLButtonElement>("update");
+  b.disabled = true; updMsg("Memeriksa update...");
+  try {
+    const r = await fetch("/api/update").catch(() => null);
+    if (!r) return updMsg("Server tidak terjangkau.");
+    if (r.status === 401) { updMsg(""); return showLogin(); }
+    const u = await r.json() as Upd & { detail?: string };
+    if (!r.ok) return updMsg("Cek update gagal: " + (u.detail || "HTTP " + r.status));
+    if (!u.behind) { show("update", false); return updMsg(`Sudah versi terbaru (${u.commit}, ${u.date}).`); }
+    if (u.busy) return updMsg("Ada job berjalan atau antre. Coba lagi setelah selesai.");
+    if (!confirm(`${u.behind} perubahan baru:\n- ${u.changes.join("\n- ")}\n\nServer akan restart sebentar. Lanjut update?`)) return updMsg("");
+    updMsg("Memperbarui...");
+    const p = await fetch("/api/update", { method: "POST" }).catch(() => null);
+    if (!p) return updMsg("Server tidak terjangkau.");
+    const res = await p.json() as Upd & { detail?: string };
+    if (!p.ok) return updMsg("Update gagal: " + (res.detail || "HTTP " + p.status));
+    if (!res.updated) return updMsg("Sudah versi terbaru.");
+    updMsg("Update terpasang, server restart...");
+    for (let i = 0; i < 60; i++) {  // tunggu proses baru (boot berbeda), maksimal sekitar 2 menit
+      await new Promise(ok => setTimeout(ok, 2000));
+      const s = await fetch("/api/update").catch(() => null);
+      if (!s) continue;
+      if (s.status === 401) return location.reload();
+      if (s.ok && (await s.json() as Upd).boot !== res.boot) return location.reload();
+    }
+    updMsg("Server belum kembali. Muat ulang halaman beberapa saat lagi; bila tetap gagal, hubungi admin.");
+  } finally { b.disabled = false; }
+});

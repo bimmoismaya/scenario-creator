@@ -10,7 +10,6 @@ sudah mereproduksi format ini; dokumen ini menjelaskan *isi* yang harus ditulis.
 | Nama file | `Scenario Sprint {sprint_testing} Testing ({sprint_dev}).xlsx` | `Scenario Sprint 54 Testing (53).xlsx` |
 | Document Number (Statistic!C2) | `TC-{sprint_dev}/{sprint_testing}-{tahun}-{urutan}` | `TC-53/54-2026-1` |
 | Test Date (Statistic!C3) | tanggal, format tampil `mmmm yyyy` | November 2026 |
-| Bug ID (Bug List) | `BUG-{sprint_dev}-{nn}` | `BUG-53-01` |
 
 Pola nama file dan nomor dokumen disimpulkan dari satu contoh. Kalau user punya konvensi lain, ikuti user.
 
@@ -21,8 +20,7 @@ Pola nama file dan nomor dokumen disimpulkan dari satu contoh. Kalau user punya 
    Catatan: di file contoh asli, baris A9 berlabel "Pending" padahal menghitung "Pass". Template di
    `assets/` sudah diperbaiki menjadi "Pass".
 2. **Skenario** — isi utama.
-3. **Bug List** — header + dropdown (Environment, Prioritas P0–P3, Severity, Reporter, Assign To, Status).
-4. **Analisa** (opsional, tambahan skill) — log diskrepansi FSD/Figma/API Contract. Tidak ada di template
+3. **Analisa** (opsional, tambahan skill) — log diskrepansi FSD/Figma/API Contract. Tidak ada di template
    asli; bisa dimatikan dengan `--no-analysis` bila tim tidak menghendaki sheet tambahan.
 
 ## Layout sheet Skenario
@@ -52,15 +50,16 @@ Expected Result | Actual Result | Platform | Status | Bug ID (Refer To) | Attach
 - **Test Case Description**: diawali tag area dalam kurung siku, lalu kalimat singkat.
   Contoh: `[API Get Products] Produk non-aktif tidak ikut terhitung`. Satu case = satu verifikasi
   (lihat `writing-rules.md`).
+- **Step To Reproduce**: diawali blok `Pre-condition:` (2-3 butir dari field `precondition` case: role/akun, data awal, status, menu/posisi awal), lalu langkah bernomor. Script yang merakit.
 - **Step To Reproduce** & **Expected Result**: list bernomor. Di spec ditulis sebagai array; script yang
   menomori. Satu langkah = satu aksi yang bisa diulang orang lain. Expected harus bisa diverifikasi
   (nilai, kolom DB, kode HTTP, teks), bukan "berjalan dengan baik".
 - **Actual Result**: kosong saat skenario baru.
 - **Platform**: gabungan atom berikut dengan ` / `:
-  `Mobile Apps` (aplikasi mobile), `PWA`, `Website` (Web Admin), `API`, `Backend`
+  `Mobile Apps` (aplikasi mobile), `PWA`, `Website` (Web Admin), `API` (jangan dipakai di scenario), `Backend`
   (log, cron, storage, proses server), `Database`. Contoh: `API / Database`.
 - **Status**: skenario baru = `Pending`.
-- **Notes**: wajib diisi; diawali label sumber: `[FSD x.y]`, `[Swagger METHOD /path]`,
+- **Notes**: wajib diisi; diawali label sumber: `[FSD x.y]`, `[API Doc]` (tanpa endpoint),
   `[Figma: nama frame]`, atau `[Usulan]` (best practice tanpa sumber, tambahkan `Perlu konfirmasi SA`).
   Titik terbuka/asumsi: `[FSD 2.1] Perlu verifikasi: <konflik/asumsi>. Ref: <FSD No x.y / Figma node / API Contract section>`.
   Expected berisi placeholder `<NAMA_NILAI>`: Notes memuat `Menunggu nilai dari SA`. Aturan lengkap: `writing-rules.md`.
@@ -92,11 +91,15 @@ akses, tool (Postman/proxy/log), dan acuan dokumen (FSD, Figma node, API Contrac
     "approval": {"technical_lead": "...", "qa_lead": "...", "system_analyst": "..."}
   },
   "precondition": "Precondition:\n- ...",
+  "inventory": [
+    {"element": "Filter kategori", "kind": "field", "cases": ["[Halaman Produk] Daftar produk tampil dengan pagination"], "reason": ""}
+  ],
   "sections": [
     {"title": "Halaman Produk (F-01 No 1.1)",
      "cases": [
        {"type": "Positive", "priority": "P0", "method": "Manual",
         "desc": "[Halaman Produk] Daftar produk tampil dengan pagination",
+        "precondition": ["Login sebagai Staff.", "Data awal: 25 produk aktif.", "Posisi awal: dashboard."],
         "steps": ["Login sebagai Staff.", "Buka menu Produk."],
         "expected": ["Daftar produk aktif tampil, 10 baris per halaman."],
         "platform": "Mobile Apps", "status": "Pending", "notes": ""}
@@ -107,7 +110,6 @@ akses, tool (Postman/proxy/log), dan acuan dokumen (FSD, Figma node, API Contrac
      "finding": "...", "impact": "...", "confidence": "High",
      "question": "...", "cases": "12, 13"}
   ],
-  "bugs": []
 }
 ```
 

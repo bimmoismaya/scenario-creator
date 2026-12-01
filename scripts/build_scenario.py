@@ -6,7 +6,7 @@ Usage:
     python build_scenario.py spec.json -o "Scenario Sprint 54 Testing (53).xlsx"
     python build_scenario.py spec.json --check        # validate only, no file
 
-The workbook keeps the company layout: Statistic / Skenario / Bug List
+The workbook keeps the company layout: Statistic / Skenario
 (+ optional "Analisa" sheet when spec["analysis"] is non-empty).
 See references/template-format.md for the spec schema and conventions.
 """
@@ -84,12 +84,27 @@ FORBIDDEN_RE = re.compile(
 TWO_HTTP_RE = re.compile(r"\b[1-5]\d\d\s*/\s*[1-5]\d\d\b")
 HTTP_CONTEXT_RE = re.compile(r"status|kode|http|respons|response")
 PLACEHOLDER_RE = re.compile(r"<[A-Z0-9_]+>")
-SOURCE_LABELS = ("[FSD", "[Swagger", "[Figma", "[Usulan")
+SOURCE_LABELS = ("[FSD", "[API Doc", "[Swagger", "[Figma", "[Usulan")
+# Scenario tidak memuat detail API (endpoint, method, payload, status code); API Doc hanya bahan analisa.
+API_DETAIL_RE = re.compile(
+    r"\b(?:GET|POST|PUT|PATCH|DELETE)\s+/\S*|\bendpoints?\b|\bpayload\b|\bstatus(?:\s+code)?\s*[1-5]\d\d\b"
+    r"|\bHTTP\s*[1-5]\d\d\b|\b[1-5]\d\d\s+(?:OK|Created|Bad Request|Unauthorized|Forbidden|Not Found)\b", re.I)
+MAX_PRECONDITION_LINES = 3
 ANALYSIS_CATEGORIES = {"diskrepansi", "ambigu", "gap", "risiko", "typo fsd", "konflik", "nilai hilang", "input gagal"}
 
 
 def _text(v):
     return v if isinstance(v, str) else "\n".join(map(str, v or []))
+
+
+def precondition_lines(v):
+    """Pre-condition per case: string atau list; hasilnya daftar baris tanpa baris kosong."""
+    return [ln.strip() for ln in _text(v).splitlines() if ln.strip()]
+
+
+def precondition_text(v):
+    lines = precondition_lines(v)
+    return "Pre-condition:\n" + "\n".join(f"- {ln.lstrip('- ').strip()}" for ln in lines) if lines else ""
 
 
 def quality_warnings(spec):
@@ -114,6 +129,14 @@ def quality_warnings(spec):
             w.append(f"[Mutu] {where}: expected memuat dua kode HTTP, pilih satu")
         if not notes.startswith(SOURCE_LABELS):
             w.append(f"[Mutu] {where}: Notes tidak diawali label sumber [FSD|Swagger|Figma|Usulan]")
+        api = API_DETAIL_RE.search("\n".join((_text(c.get("desc")), _text(c.get("steps")), exp, notes)))
+        if api:
+            w.append(f"[Mutu] {where}: memuat detail API ('{api.group(0)}'); scenario tidak mencantumkan endpoint, method, payload, atau status code")
+        pre = precondition_lines(c.get("precondition"))
+        if not pre:
+            w.append(f"[Mutu] {where}: precondition kosong (role/akun, data awal, status, menu awal)")
+        elif len(pre) > MAX_PRECONDITION_LINES:
+            w.append(f"[Mutu] {where}: precondition {len(pre)} baris, maksimal {MAX_PRECONDITION_LINES}")
         if PLACEHOLDER_RE.search(exp) and "Menunggu nilai dari SA" not in notes:
             w.append(f"[Mutu] {where}: expected berisi placeholder tetapi Notes tanpa 'Menunggu nilai dari SA'")
     for i, it in enumerate(spec.get("analysis") or [], 1):
@@ -227,6 +250,12 @@ def write_statistic(wb, meta):
         st["E5"] = meta["review_by"]
 
 
+def with_precondition(c):
+    steps = numbered(c["steps"])
+    pre = precondition_text(c.get("precondition"))
+    return f"{pre}\n\n{steps}" if pre else steps
+
+
 def write_skenario(wb, spec):
     ws = wb["Skenario"]
     meta = spec["meta"]
@@ -271,7 +300,7 @@ def write_skenario(wb, spec):
         for c in sec["cases"]:
             case_id += 1
             vals = [case_id, c["type"], c.get("method", "Manual"), c["priority"],
-                    c["desc"], numbered(c["steps"]), numbered(c["expected"]),
+                    c["desc"], with_precondition(c), numbered(c["expected"]),
                     c.get("actual", ""), c["platform"], c.get("status", "Pending"),
                     c.get("bug_id", ""), c.get("attachment", ""), c.get("notes", "")]
             for col, v in enumerate(vals, 1):
@@ -296,20 +325,6 @@ def write_skenario(wb, spec):
             ws.add_data_validation(dv)
     ws.freeze_panes = "A3"
     return case_id
-
-
-def write_bugs(wb, spec):
-    bl = wb["Bug List"]
-    for i, b in enumerate(spec.get("bugs", []), 2):
-        vals = [b.get("environment", "Staging"), b.get("project", "Nama Sistem"), b.get("sprint", ""),
-                b.get("bug_id", ""), b.get("priority", ""), b.get("severity", ""),
-                b.get("reporter", ""), b.get("assign_to", ""), b.get("issue", ""),
-                numbered(b.get("steps", [])), b.get("actual", ""), b.get("expected", ""),
-                b.get("report_date"), b.get("update_date"), b.get("status", "Open"),
-                b.get("duration", ""), b.get("log", "")]
-        for col, v in enumerate(vals, 1):
-            cell = bl.cell(i, col, v if v not in ("", None) else None)
-            cell.font, cell.border, cell.alignment = ARIAL, BORDER, LEFT
 
 
 def write_analysis(wb, items):
@@ -362,11 +377,11 @@ def load_spec(path):
                 or os.path.commonpath([base, full]) != base):
             raise SpecError(f"path bagian '{name}' ditolak: harus relatif dan di dalam folder spec")
         part = _read_json(full, f"file bagian '{name}'")
-        for key in ("sections", "analysis"):
+        for key in ("sections", "analysis", "inventory"):
             val = part.get(key) or []
             if not isinstance(val, list):
                 raise SpecError(f"file bagian '{name}': '{key}' harus berupa daftar")
-            if key == "analysis":
+            if key != "sections":
                 spec[key] = list(spec.get(key) or []) + val
             else:
                 spec[key] = list(spec[key]) + val
@@ -406,7 +421,6 @@ def main():
     wb = load_workbook(a.template)
     write_statistic(wb, spec["meta"])
     write_skenario(wb, spec)
-    write_bugs(wb, spec)
     if spec.get("analysis") and not a.no_analysis:
         write_analysis(wb, spec["analysis"])
     wb.active = wb.sheetnames.index("Skenario")

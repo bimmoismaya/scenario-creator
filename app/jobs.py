@@ -7,15 +7,21 @@ import uuid
 from pathlib import Path
 from queue import Queue as _Q
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 _ID = re.compile(r"[0-9a-f]{12}")
 
 
+MODES = ("read", "review", "check", "generate")
+MODE_LABEL = {"read": "Baca FSD", "review": "Review FSD", "check": "Cek Scenario", "generate": "Generate Scenario"}
+
+
 class JobForm(BaseModel):
-    dev: int
-    test: int
-    title: str
+    mode: str = "generate"  # read | review | check | generate; job lama tanpa mode = generate
+    source_job: str = ""  # hanya mode check: id job Generate yang dicek
+    dev: int = 0
+    test: int = 0
+    title: str = ""
     environment: str = "Staging"
     scope_note: str = ""
     swagger_urls: list[str] = []
@@ -24,6 +30,22 @@ class JobForm(BaseModel):
     git_repos: dict[str, str] = {}  # path folder di server -> nama folder, mis. {"/home/u/git/myrepo": "myrepo"}
     roles: str = Field("", max_length=500)
     fast: bool = False  # True: model Sonnet (lebih cepat, analisa kurang dalam); False: CLAUDE_MODEL
+
+
+    @field_validator("mode")
+    @classmethod
+    def _mode(cls, v: str) -> str:
+        if v not in MODES:
+            raise ValueError("mode tidak dikenal")
+        return v
+
+    @property
+    def has_api(self) -> bool:
+        return bool(self.swagger_urls)
+
+    @property
+    def has_figma(self) -> bool:
+        return bool(self.figma_urls or self.figma_files)
 
 
 class JobStore:
@@ -73,6 +95,10 @@ class Queue:
         self._ids: list[str] = []  # running first, then waiting
         self._lock = threading.Lock()
         threading.Thread(target=self._work, daemon=True).start()
+
+    def busy(self) -> bool:
+        with self._lock:
+            return bool(self._ids)
 
     def submit(self, job_id: str, fn) -> None:
         with self._lock:

@@ -13,7 +13,7 @@ try:
     preview = preview_data(spec)
 except Exception:
     preview = {"statistic": {"total": 0, "type": {}, "priority": {}, "platform": {}},
-               "skenario": spec["sections"], "analisa": spec["analysis"], "bugs": spec["bugs"]}
+               "skenario": spec["sections"], "analisa": spec["analysis"]}
 
 app = FastAPI()
 t0 = {}
@@ -27,15 +27,19 @@ def login(password: str = Form()):
     return {}
 
 @app.post("/api/generate")
-def gen():
-    t0["t"] = time.time(); return {"job_id": "mock"}
+def gen(mode: str = Form("generate")):
+    t0["t"] = time.time(); t0["mode"] = mode; return {"job_id": "mock"}
 
 @app.get("/api/jobs/{jid}")
 def job(jid: str):
     d = time.time() - t0.get("t", 0)
     if d < 4: return {"state": "queued", "stage": "Menunggu antrian", "queue_pos": 2, "error": None}
     if d < 8: return {"state": "running", "stage": "Analisa", "queue_pos": 0, "error": None}
-    return {"state": "done", "stage": "Selesai", "queue_pos": 0, "error": None, "preview": preview}
+    if t0.get("mode", "generate") != "generate":
+        return {"state": "done", "stage": "Selesai", "queue_pos": 0, "error": None, "mode": t0["mode"],
+                "report": "# Laporan\n\n## Temuan Tinggi\n\n- **Ambigu** [FSD 1.1]: batas `10` baris?\n\n| No | Temuan |\n|---|---|\n| 1 | **Tinggi** |\n"}
+    return {"state": "done", "stage": "Selesai", "queue_pos": 0, "error": None, "mode": "generate", "preview": preview,
+            "cek": "# Cek Scenario\n\n- Total case: 7\n"}
 
 @app.get("/api/jobs/{jid}/download")
 def dl(jid: str): return Response(b"x", media_type="application/octet-stream")

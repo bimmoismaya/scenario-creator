@@ -20,7 +20,11 @@ if mode == "exit1":
     sys.exit(1)
 if mode == "sleep":
     time.sleep(30)
-if mode != "nospec":
+if "`report.md`" in " ".join(sys.argv):  # prompt Baca/Review/Cek meminta report.md
+    if mode != "nospec":
+        ev({"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Write", "input": {"file_path": "report.md"}}]}})
+        Path("report.md").write_text("# Laporan\n\n- temuan 1\n", encoding="utf-8")
+elif mode != "nospec":
     ev({"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Write", "input": {}}]}})
     shutil.copyfile(ex, "spec.json")
 ev({"type": "result", "is_error": False, "result": "ok"})
