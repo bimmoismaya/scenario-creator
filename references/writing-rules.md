@@ -8,24 +8,29 @@ Jangan gabungkan beberapa aksi atau status dalam satu case. Login, logout, tamba
 
 ## 2. Expected deterministik dan terukur
 - Dilarang: "wajar", "mendekati", "sesuai kesepakatan", "kondisi tertentu", "melewati batas" tanpa angka, "dan lain-lain", "dll", "dengan benar".
-- Dilarang dua kemungkinan benar: "400/404", "OFF/Stopped", "ditolak atau file kosong".
+- Dilarang dua kemungkinan benar: "OFF/Stopped", "ditolak atau file kosong".
 - Nilai tidak ada di sumber: tulis placeholder bernama `<NAMA_NILAI>` (mis. `<BATAS_UKURAN_FILE_MB>`), Notes `Menunggu nilai dari SA`, dan catat di Analisa kategori `Nilai hilang`. Jangan menebak angka.
 - Ada rumus: tulis lengkap dengan satuan dan contoh hitung, mis. `Total = harga satuan x jumlah; 15.000 x 3 = 45.000 (Rp)`.
 
 ## 3. Label sumber di awal Notes
 Satu atau lebih label per case:
 - `[FSD x.y]`
-- `[Swagger METHOD /path]`
+- `[API Doc]` (tanpa endpoint, method, atau payload)
 - `[Figma: nama frame]`
 - `[Usulan]` untuk best practice QA tanpa sumber; tambahkan `Perlu konfirmasi SA`.
 
 Titik terbuka digabung dalam satu bentuk: `[FSD 2.1] Perlu verifikasi: <isi>. Ref: <rujukan>`.
-Teks UI, pesan, kode HTTP, nama kolom, dan nilai default ditulis persis hanya bila ada di sumber. Jika tidak, tulis deskripsi umum ("muncul pesan validasi format") dan beri `[Usulan]`.
+Teks UI, pesan, nama kolom, dan nilai default ditulis persis hanya bila ada di sumber. Jika tidak, tulis deskripsi umum ("muncul pesan validasi format") dan beri `[Usulan]`.
 
 ## 4. Precondition dan data uji
-- Per modul: role user, kondisi perangkat/sistem, data awal (mis. "3 item terdaftar, 2 aktif").
+- Tiap case punya `precondition` 2-3 butir (maksimal 3 baris): role/akun, data awal (mis. "3 item terdaftar, 2 aktif"), status, menu/posisi awal. Ringkas; jangan mengulang langkah.
+- Blok Precondition sheet (satu per file) memuat hal umum: environment, perangkat, tool, acuan dokumen.
 - Expected berangka ("2 / 3") wajib punya data awal yang menghasilkannya di precondition atau langkah.
 - Langkah yang butuh manipulasi infrastruktur (matikan service, kosongkan data di backend): tulis caranya atau tandai `Butuh bantuan Dev` di Notes.
+
+## 4a. Scenario tanpa API
+Tidak ada endpoint, method HTTP, payload, header, atau status code di deskripsi, langkah, Expected, dan Notes. API Doc dipakai untuk analisa;
+tulis perilakunya dari sisi user atau data ("pesan validasi muncul", "data tidak tersimpan"). `--check` memberi peringatan `[Mutu]` bila terdeteksi.
 
 ## 5. Step to Reproduce
 Bernomor, satu aksi per langkah, memakai nama menu/tombol sesuai sumber, dengan nilai input konkret ("isi Nama dengan `Budi Test`", bukan "isi data valid").
@@ -34,7 +39,7 @@ Bernomor, satu aksi per langkah, memakai nama menu/tombol sesuai sumber, dengan 
 Butir FSD yang kosong, ambigu, atau tidak bermakna tidak dijadikan case. Masukkan ke Analisa sebagai pertanyaan.
 
 ## 7. Konflik antar sumber
-Ikuti urutan FSD > Figma > Swagger untuk Expected, lalu catat kedua versi di Analisa kategori `Konflik`. Jangan memilih diam-diam.
+Ikuti urutan FSD > Figma > API Doc untuk Expected, lalu catat kedua versi di Analisa kategori `Konflik`. Jangan memilih diam-diam.
 
 ## Rubrik prioritas
 
@@ -49,7 +54,7 @@ Negative minimal 30% dari total. P0 di luar 5-20%: tinjau ulang (kedua pemeriksa
 
 ## Contoh buruk vs baik
 
-Bentuk spec: `type / priority / desc / steps / expected / platform / notes`.
+Bentuk spec: `type / priority / desc / precondition / steps / expected / platform / notes`.
 
 Buruk: gabungan, tidak terukur, tanpa sumber.
 ```json
@@ -70,21 +75,23 @@ Baik: dipecah, terukur, bersumber.
  "notes": "[FSD 2.3] Perlu verifikasi: format Waktu belum didefinisikan. Ref: FSD 2.3"}
 ```
 
-Buruk: dua kemungkinan benar, kode tanpa sumber.
+Buruk: detail API, dua kemungkinan benar.
 ```json
 {"type": "Negative", "priority": "P1",
- "desc": "[API Tambah Data] Kode duplikat ditolak",
- "steps": ["Kirim POST dengan kode yang sudah ada."],
+ "desc": "[Tambah Data] Kode duplikat ditolak",
+ "precondition": [],
+ "steps": ["Kirim POST /items dengan kode yang sudah ada."],
  "expected": ["Respons 409/400 dengan pesan kode sudah ada."],
- "platform": "API", "notes": ""}
+ "platform": "Website", "notes": ""}
 ```
 
 Baik:
 ```json
 {"type": "Negative", "priority": "P1",
- "desc": "[API Tambah Data] Kode duplikat ditolak",
- "steps": ["Kirim POST /items dengan kode `ABC-001` yang sudah ada."],
- "expected": ["Respons ditolak dengan status `<KODE_HTTP_DUPLIKAT>`.", "Tidak ada data baru tersimpan."],
- "platform": "API",
- "notes": "[Usulan] Menunggu nilai dari SA. Swagger tidak mendefinisikan respons duplikat; perlu konfirmasi 409 atau 400."}
+ "desc": "[Tambah Data] Kode duplikat ditolak",
+ "precondition": ["Login sebagai Admin.", "Data awal: item dengan kode `ABC-001` sudah ada.", "Posisi awal: form Tambah Item."],
+ "steps": ["Isi Kode dengan `ABC-001`.", "Isi field wajib lain dengan nilai valid.", "Tekan Simpan."],
+ "expected": ["Muncul pesan `<PESAN_KODE_DUPLIKAT>`.", "Tidak ada item baru di daftar."],
+ "platform": "Website",
+ "notes": "[Usulan] Menunggu nilai dari SA. API Doc tidak mendefinisikan penolakan duplikat; perlu konfirmasi teks pesan."}
 ```

@@ -1,7 +1,7 @@
 # Scenario Creator
 
 Web internal untuk QA: upload FSD, tempel link Swagger dan Figma, pilih folder repo Git di server, tekan Generate,
-lihat preview, lalu unduh xlsx skenario testing. Isinya dibuat oleh Claude Code lewat skill `qa-scenario` (folder ini sendiri).
+pilih mode, lalu lihat hasilnya. Ada empat mode: **Baca FSD** (ringkasan), **Review FSD** (temuan dan pertanyaan untuk PO/BA), **Cek Scenario** (validasi hasil Generate), dan **Generate Scenario** (Excel). Isinya dibuat oleh Claude Code lewat skill `qa-scenario` (folder ini sendiri; satu skill, instruksi tiap mode di `modes/`).
 
 Alat ini tidak terikat satu project. Setiap Generate berdiri sendiri dan hanya membaca dokumen yang diberikan.
 
@@ -121,9 +121,14 @@ Dokumen besar bisa memakan belasan menit, terutama dengan Opus.
 ## Memakai (tutorial)
 
 1. **Login.** Buka web, masukkan `APP_PASSWORD`. Tiga kali salah mengunci login 5 menit.
-2. **Info sprint (wajib).** Isi sprint dev, sprint testing, dan nama dokumen/fitur (hanya label). Environment
+2. **Mode.** Pilih salah satu. Baca FSD, Review FSD, dan Generate aktif setelah file FSD dipilih. Cek Scenario aktif
+   setelah ID job Generate diisi (ID tampil di hasil Generate; tombol **Jalankan Cek Scenario** di sana langsung memakainya). Hasil disimpan 24 jam.
+   - Hanya FSD: FSD digali semaksimal mungkin; Figma dan API Doc dianggap kosong tanpa tanda "Perlu verifikasi" berlebihan.
+   - FSD + Figma + API Doc: semuanya dipakai, termasuk pemeriksaan lintas sumber.
+   - Baca, Review, dan Cek menghasilkan laporan Markdown (tampil di web, bisa diunduh). Generate menghasilkan Excel dan otomatis ikut diperiksa (tab **Cek otomatis**).
+3. **Info sprint (wajib untuk Generate).** Isi sprint dev, sprint testing, dan nama dokumen/fitur (hanya label). Environment
    default `Staging`. Role user dan batasan scope opsional. Kosongkan batasan scope untuk mengerjakan seluruh dokumen.
-3. **Sumber.** Hanya FSD yang wajib. Tiap sumber boleh sampai 10 isian (tombol **+ Tambah**).
+4. **Sumber.** Hanya FSD yang wajib. Tiap sumber boleh sampai 10 isian (tombol **+ Tambah**).
    - **FSD:** `.docx` atau `.pdf`, maksimal 20 MB per file. Lebih dari satu FSD dianggap satu fitur.
    - **Swagger / API contract:** tempel link. Hanya host dari link ini yang boleh dibuka Claude.
    - **Figma:** pilih **Link Figma** (memakai kuota Figma MCP) atau **Upload file** (gambar apa pun, PDF, ZIP, atau RAR; tidak memakai kuota). Lihat panduan Figma di bawah.
@@ -131,12 +136,12 @@ Dokumen besar bisa memakan belasan menit, terutama dengan Opus.
      lalu **Pilih folder ini**. Tombol hanya aktif di folder repo (berisi `.git`). Tidak ada file yang diunggah:
      Claude membaca repo langsung dari disk, hanya baca. File rahasia (`.env*`, `*.pem`, `*.key`, `id_rsa*`) tidak
      bisa dibaca. Daftar hanya menampilkan folder di bawah `GIT_ROOTS`.
-   - Tanpa Swagger, Figma, atau folder Git, Generate tetap jalan; case terkait ditandai `Perlu verifikasi`.
-4. **Generate.** Tekan **Generate skenario** dan biarkan halaman terbuka. Kartu progres menampilkan tahap
+   - Tanpa Swagger, Figma, atau folder Git, Generate tetap jalan dari FSD saja.
+5. **Jalankan.** Tekan tombol mode (mis. **Generate skenario**) dan biarkan halaman terbuka. Kartu progres menampilkan tahap
    (Membaca FSD, Menelusuri kode repo, Membaca Swagger/Figma, Menulis case, Memvalidasi spec), hitungan langkah,
    dan waktu berjalan. Dokumen besar dengan Opus bisa belasan menit; hanya satu job berjalan per waktu, job lain antre.
-5. **Hasil.** Periksa panel peringatan mutu dan tab **Statistic**, **Skenario**, **Analisa**, **Bug List**.
-   Tekan **Unduh Excel** untuk mengambil xlsx.
+6. **Hasil.** Generate: periksa peringatan mutu dan tab **Statistic**, **Skenario**, **Analisa**, **Cek otomatis**, lalu **Unduh Excel**.
+   Mode lain: baca laporan dan **Unduh laporan (.md)**. Scenario tidak memuat detail API (API Doc hanya bahan analisa), tiap case punya pre-condition 2-3 baris, dan tidak ada sheet Bug List.
 
 **Kuota Figma MCP.** Akun Figma non-premium hanya punya kuota terbatas per bulan (mis. 20 panggilan). Aplikasi tidak
 menghitung sisanya. Bila Figma menolak panggilan dengan error kuota/limit, kuota dianggap habis: banner merah muncul,
@@ -176,6 +181,10 @@ dari laptop lain perlu repo itu di-`git clone` ke bawah `GIT_ROOTS` di server (m
 
 ## Memperbarui
 
+**Dari web (cara termudah):** bila ada versi baru di Git, tombol **Update** muncul di header (tanpa update, tombol disembunyikan; dicek saat membuka halaman dan tiap 10 menit). Klik, konfirmasi, lalu aplikasi di laptop Anda menarik perubahan (`git merge --ff-only`), memasang dependensi bila `requirements.txt` berubah, restart, dan halaman dimuat ulang otomatis. Tiap laptop memperbarui salinannya sendiri. Update ditolak bila ada job berjalan/antre atau ada perubahan file kode yang belum di-commit di laptop itu (`.env` dan `jobs/` tidak terhitung). Laptop harus bisa `git fetch` dari remote tanpa password (SSH key atau HTTPS tersimpan). Bila `APP_SECRET` kosong, login perlu diulang setelah restart. Restart di Windows belum diuji.
+
+**Manual:**
+
 ```
 git pull
 .venv/bin/pip install -r requirements.txt
@@ -205,5 +214,6 @@ Restart `./run.sh`. Symlink skill tidak perlu dibuat ulang karena menunjuk ke fo
 - `run.sh`, `run.bat`, `run.py`: menjalankan server (Linux/macOS, Windows, dan semua sistem).
 - `app/`: server FastAPI, runner `claude`, dan UI satu halaman (`app/static/index.html`).
 - `scripts/build_scenario.py`: spec JSON menjadi xlsx dan pemeriksa mutu (`--check`).
-- `SKILL.md`, `references/`, `assets/`: skill `qa-scenario` yang dibaca Claude saat Generate.
+- `SKILL.md`, `modes/`, `references/`, `assets/`: skill `qa-scenario` (empat mode) yang dibaca Claude.
+- `scripts/check_scenario.py`: pemeriksaan otomatis hasil Generate.
 - `docs/`: desain dan rencana pengerjaan.

@@ -1,9 +1,12 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
-const TABS = [["statistic", "Statistic"], ["skenario", "Skenario"], ["analisa", "Analisa"], ["bugs", "Bug List"]];
+const TABS = [["statistic", "Statistic"], ["skenario", "Skenario"], ["analisa", "Analisa"], ["cek", "Cek otomatis"]];
 let timer;
 let preview = {};
 let current = "statistic";
+let cekText = "";
+let lastJob = "";
+const MODE_BTN = { read: "Baca FSD", review: "Review FSD", check: "Cek Scenario", generate: "Generate skenario" };
 // Semua teks dari spec lewat node teks DOM, bukan markup mentah.
 function el(tag, props, ...kids) {
     const e = document.createElement(tag);
@@ -142,7 +145,7 @@ catch (e) { } show("app", false); show("login", true); }
 function showApp() { try {
     sessionStorage.setItem("in", "1");
 }
-catch (e) { } show("login", false); show("app", true); loadQuota(); }
+catch (e) { } show("login", false); show("app", true); loadQuota(); loadVersion(); }
 let signedIn = false;
 try {
     signedIn = sessionStorage.getItem("in") === "1";
@@ -161,14 +164,47 @@ $("loginForm").addEventListener("submit", async (ev) => {
     }
     showErr("loginErr", r.status === 429 ? "Terlalu banyak percobaan salah. Coba lagi 5 menit lagi." : "Password salah.");
 });
-function setBusy(b) { const g = $("generate"); g.disabled = b; g.textContent = b ? "Sedang diproses..." : "Generate skenario"; }
 const field = (id) => $(id);
+const modeNow = () => document.querySelector("input[name=mode]:checked")?.value ?? "generate";
+function setBusy(b) { const g = $("generate"); g.disabled = b; g.textContent = b ? "Sedang diproses..." : MODE_BTN[modeNow()]; }
+// Mode aktif hanya bila inputnya ada: Baca/Review/Generate butuh FSD; Cek Scenario butuh ID job Generate.
+function updateModes() {
+    const hasFsd = fsdFiles().length > 0, hasJob = /^[0-9a-f]{12}$/.test(field("source_job").value.trim());
+    const radios = [...document.querySelectorAll("input[name=mode]")];
+    for (const r of radios)
+        r.disabled = r.value === "check" ? !hasJob : !hasFsd;
+    if (!radios.some(r => r.checked && !r.disabled)) {
+        const first = radios.find(r => !r.disabled);
+        if (first)
+            first.checked = true;
+    }
+    const m = modeNow();
+    document.querySelectorAll(".gen-only").forEach(e => e.classList.toggle("hidden", m !== "generate"));
+    document.querySelectorAll(".src-only").forEach(e => e.classList.toggle("hidden", m === "check"));
+    document.querySelectorAll(".check-only").forEach(e => e.classList.toggle("hidden", m !== "check"));
+    setBusy(false);
+}
+document.querySelectorAll("input[name=mode]").forEach(r => r.addEventListener("change", updateModes));
+$("fsd").addEventListener("change", updateModes);
+$("fsd").addEventListener("click", () => setTimeout(updateModes));
+field("source_job").addEventListener("input", updateModes);
 $("form").addEventListener("submit", async (ev) => {
     ev.preventDefault();
     showErr("formErr", "");
     show("errPayload", false);
+    const mode = modeNow(), fd = new FormData();
+    fd.append("mode", mode);
+    if (field("fast").checked)
+        fd.append("fast", "1");
+    if (mode === "check") {
+        const id = field("source_job").value.trim();
+        if (!/^[0-9a-f]{12}$/.test(id))
+            return showErr("formErr", "Isi ID job Generate (12 karakter) yang akan dicek.");
+        fd.append("source_job", id);
+        return launch(fd);
+    }
     const files = fsdFiles();
-    if (!field("dev").value || !field("test").value || !field("title").value.trim())
+    if (mode === "generate" && (!field("dev").value || !field("test").value || !field("title").value.trim()))
         return showErr("formErr", "Sprint dev, sprint testing, dan judul wajib diisi.");
     if (!files.length)
         return showErr("formErr", "Pilih minimal satu file FSD (.docx atau .pdf).");
@@ -178,10 +214,8 @@ $("form").addEventListener("submit", async (ev) => {
         if (f.size > 20 * 1024 * 1024)
             return showErr("formErr", "File FSD lebih dari 20 MB: " + f.name);
     }
-    const fd = new FormData();
     for (const k of ["dev", "test", "title", "environment", "scope_note", "roles"])
         fd.append(k, field(k).value.trim());
-    if (field("fast").checked) fd.append("fast", "1");
     const byLink = figmaMode() === "url", figma = byLink ? [] : filesOf("figma_file");
     for (const f of figma)
         if (f.size > 50 * 1024 * 1024)
@@ -190,6 +224,9 @@ $("form").addEventListener("submit", async (ev) => {
         vals(k).forEach(v => fd.append(k, v));
     figma.forEach(f => fd.append("figma_file", f));
     files.forEach(f => fd.append("fsd", f));
+    launch(fd);
+});
+async function launch(fd) {
     setBusy(true);
     show("result", false);
     show("progress", true);
@@ -206,15 +243,17 @@ $("form").addEventListener("submit", async (ev) => {
         const m = { 413: "File lebih dari 20 MB.", 422: "Isian belum lengkap atau jenis file salah." };
         const body = await r.text().catch(() => "");
         let json = null;
-        try { json = JSON.parse(body); } catch { }
+        try {
+            json = JSON.parse(body);
+        }
+        catch { }
         const d = r.status === 422 ? json?.detail : null;
-        return fail(typeof d === "string" ? d : m[r.status] || "Gagal memulai job (HTTP " + r.status + ").",
-            { http: r.status, body: json ?? body.slice(0, 1000) });
+        return fail(typeof d === "string" ? d : m[r.status] || "Gagal memulai job (HTTP " + r.status + ").", { http: r.status, body: json ?? body.slice(0, 1000) });
     }
     const { job_id } = await r.json();
     startClock();
     poll(job_id);
-});
+}
 // Waktu berjalan terus bertambah agar tahap yang lama tidak terlihat macet.
 let tick;
 function startClock() {
@@ -227,7 +266,13 @@ function startClock() {
 function fail(msg, payload) {
     $("errPayload").querySelector("pre").textContent = payload ? JSON.stringify(payload, null, 2) : "";
     show("errPayload", !!payload);
-    loadQuota(); clearInterval(tick); clearTimeout(timer); setBusy(false); show("progress", false); showErr("formErr", msg); }
+    loadQuota();
+    clearInterval(tick);
+    clearTimeout(timer);
+    setBusy(false);
+    show("progress", false);
+    showErr("formErr", msg);
+}
 function poll(id) {
     clearTimeout(timer);
     fetch("/api/jobs/" + encodeURIComponent(id)).then(async (r) => {
@@ -243,7 +288,7 @@ function poll(id) {
             setBusy(false);
             show("progress", false);
             loadQuota();
-            return render(id, j.preview);
+            return render(id, j);
         }
         if (j.state === "failed")
             return fail("Job gagal: " + (j.error || "alasan tidak diketahui") + ". Hubungi admin bila berulang.", { job_id: id, ...j });
@@ -252,15 +297,86 @@ function poll(id) {
         timer = window.setTimeout(() => poll(id), 3000);
     }).catch(() => { timer = window.setTimeout(() => poll(id), 3000); });
 }
-function render(id, p) {
-    preview = p || {};
+function render(id, j) {
+    const mode = j.mode ?? "generate";
+    lastJob = id;
+    preview = j.preview || {};
+    cekText = j.cek || "";
     current = "statistic";
+    const gen = mode === "generate";
     $("download").href = "/api/jobs/" + encodeURIComponent(id) + "/download";
+    $("download").firstElementChild.textContent = gen ? "Unduh Excel" : "Unduh laporan (.md)";
+    $("job_id_note").textContent = gen ? "ID job (untuk Cek Scenario): " + id : "";
+    show("job_id_note", gen);
+    show("run_check", gen);
+    show("tabs", gen);
     drawWarn();
     show("result", true);
-    drawTabs();
-    drawPanel();
+    if (gen) {
+        drawTabs();
+        drawPanel();
+    }
+    else
+        $("panel").replaceChildren(md(j.report || "Laporan kosong."));
     $("result").scrollIntoView({ behavior: "smooth" });
+}
+$("run_check").addEventListener("click", () => {
+    if (!lastJob)
+        return;
+    const fd = new FormData();
+    fd.append("mode", "check");
+    fd.append("source_job", lastJob);
+    if (field("fast").checked)
+        fd.append("fast", "1");
+    launch(fd);
+});
+// Markdown seperlunya (judul, daftar, tabel, tebal, kode) lewat node DOM, bukan markup mentah.
+function inline(t) {
+    return t.split(/(\*\*[^*]+\*\*|`[^`]+`)/).filter(Boolean).map(p => p.startsWith("**") && p.endsWith("**") && p.length > 4 ? el("b", null, p.slice(2, -2))
+        : p.startsWith("`") && p.endsWith("`") && p.length > 2 ? el("code", null, p.slice(1, -1)) : p);
+}
+function md(text) {
+    const out = el("div", { class: "md" }), lines = text.replace(/\r/g, "").split("\n");
+    let i = 0;
+    while (i < lines.length) {
+        const ln = lines[i], t = ln.trim();
+        let m;
+        if (!t) {
+            i++;
+            continue;
+        }
+        if ((m = t.match(/^(#{1,4})\s+(.*)$/))) {
+            out.append(el("h" + Math.min(m[1].length + 1, 4), null, inline(m[2])));
+            i++;
+            continue;
+        }
+        if (t.startsWith("|")) {
+            const rows = [];
+            while (i < lines.length && lines[i].trim().startsWith("|")) {
+                const cells = lines[i].trim().replace(/^\||\|$/g, "").split("|").map(c => c.trim());
+                if (!cells.every(c => /^:?-{2,}:?$/.test(c)))
+                    rows.push(cells);
+                i++;
+            }
+            const [head, ...body] = rows;
+            out.append(el("div", { class: "tw" }, el("table", null, el("thead", null, el("tr", null, head.map(c => el("th", null, inline(c))))), el("tbody", null, body.map(r => el("tr", null, r.map(c => el("td", null, inline(c)))))))));
+            continue;
+        }
+        if (/^([-*]|\d+\.)\s+/.test(t)) {
+            const ordered = /^\d+\./.test(t), items = [];
+            while (i < lines.length && /^\s*([-*]|\d+\.)\s+/.test(lines[i])) {
+                items.push(el("li", null, inline(lines[i].trim().replace(/^([-*]|\d+\.)\s+/, ""))));
+                i++;
+            }
+            out.append(el(ordered ? "ol" : "ul", null, items));
+            continue;
+        }
+        const para = [];
+        while (i < lines.length && lines[i].trim() && !/^(#{1,4}\s|\||([-*]|\d+\.)\s)/.test(lines[i].trim()))
+            para.push(lines[i++].trim());
+        out.append(el("p", null, inline(para.join(" "))));
+    }
+    return out;
 }
 function drawWarn() {
     const w = $("warn"), items = (preview.peringatan || []).filter((x) => typeof x === "string");
@@ -273,15 +389,15 @@ function drawTabs() {
     const t = $("tabs");
     t.replaceChildren();
     for (const [k, name] of TABS) {
-        const n = k === "statistic" ? "" : " (" + countOf(k) + ")";
+        const n = k === "statistic" || k === "cek" ? "" : " (" + countOf(k) + ")";
         const b = el("button", { type: "button", role: "tab", "aria-selected": String(k === current) }, name + n);
         b.onclick = () => { current = k; drawTabs(); drawPanel(); };
         t.append(b);
     }
 }
-const countOf = (k) => k === "skenario" ? (preview.skenario || []).reduce((a, s) => a + (s.cases || []).length, 0) : (preview[k] || []).length;
+const countOf = (k) => k === "skenario" ? (preview.skenario || []).reduce((a, s) => a + (s.cases || []).length, 0) : k === "analisa" ? (preview.analisa || []).length : 0;
 const empty = (msg) => el("p", { class: "hint" }, msg);
-const panels = { statistic, skenario, analisa, bugs };
+const panels = { statistic, skenario, analisa, cek };
 function drawPanel() { $("panel").replaceChildren(panels[current]()); }
 function statistic() {
     const s = preview.statistic || {};
@@ -309,10 +425,66 @@ function analisa() {
         return empty("Tidak ada temuan analisa.");
     return el("div", null, a.map(x => el("div", { class: "acard" }, el("div", null, el("span", { class: "tag" }, x.category), " ", el("span", { class: "k" }, [x.ref, x.source, x.confidence && "keyakinan " + x.confidence].filter(Boolean).join(" | "))), el("p", null, x.finding), x.impact ? el("p", null, el("span", { class: "k" }, "Dampak: "), x.impact) : null, x.question ? el("p", null, el("span", { class: "k" }, "Pertanyaan: "), x.question) : null, x.cases ? el("p", { class: "k" }, "Case terkait: " + x.cases) : null)));
 }
-function bugs() {
-    const b = preview.bugs || [];
-    if (!b.length)
-        return empty("Belum ada bug tercatat. Daftar ini diisi tester saat pengujian.");
-    const keys = Object.keys(b[0]);
-    return el("div", { class: "tw" }, el("table", null, el("thead", null, el("tr", null, keys.map(k => el("th", null, k)))), el("tbody", null, b.map(r => el("tr", null, keys.map(k => el("td", null, r[k])))))));
+function cek() { return md(cekText || "Pemeriksaan otomatis tidak tersedia untuk job ini."); }
+updateModes();
+const updMsg = (m) => { $("updateMsg").textContent = m; show("updateMsg", !!m); };
+async function loadVersion() {
+    const r = await fetch("/api/update").catch(() => null);
+    if (!r || !r.ok)
+        return;
+    const u = await r.json();
+    $("version").textContent = `Versi ${u.commit} (${u.date})` + (u.behind ? ` - ${u.behind} update tersedia` : "");
+    show("version", true);
+    show("update", u.behind > 0); // tombol hanya muncul bila ada update baru
 }
+setInterval(() => { if (!$("app").classList.contains("hidden"))
+    loadVersion(); }, 10 * 60 * 1000);
+$("update").addEventListener("click", async () => {
+    const b = $("update");
+    b.disabled = true;
+    updMsg("Memeriksa update...");
+    try {
+        const r = await fetch("/api/update").catch(() => null);
+        if (!r)
+            return updMsg("Server tidak terjangkau.");
+        if (r.status === 401) {
+            updMsg("");
+            return showLogin();
+        }
+        const u = await r.json();
+        if (!r.ok)
+            return updMsg("Cek update gagal: " + (u.detail || "HTTP " + r.status));
+        if (!u.behind) {
+            show("update", false);
+            return updMsg(`Sudah versi terbaru (${u.commit}, ${u.date}).`);
+        }
+        if (u.busy)
+            return updMsg("Ada job berjalan atau antre. Coba lagi setelah selesai.");
+        if (!confirm(`${u.behind} perubahan baru:\n- ${u.changes.join("\n- ")}\n\nServer akan restart sebentar. Lanjut update?`))
+            return updMsg("");
+        updMsg("Memperbarui...");
+        const p = await fetch("/api/update", { method: "POST" }).catch(() => null);
+        if (!p)
+            return updMsg("Server tidak terjangkau.");
+        const res = await p.json();
+        if (!p.ok)
+            return updMsg("Update gagal: " + (res.detail || "HTTP " + p.status));
+        if (!res.updated)
+            return updMsg("Sudah versi terbaru.");
+        updMsg("Update terpasang, server restart...");
+        for (let i = 0; i < 60; i++) { // tunggu proses baru (boot berbeda), maksimal sekitar 2 menit
+            await new Promise(ok => setTimeout(ok, 2000));
+            const s = await fetch("/api/update").catch(() => null);
+            if (!s)
+                continue;
+            if (s.status === 401)
+                return location.reload();
+            if (s.ok && (await s.json()).boot !== res.boot)
+                return location.reload();
+        }
+        updMsg("Server belum kembali. Muat ulang halaman beberapa saat lagi; bila tetap gagal, hubungi admin.");
+    }
+    finally {
+        b.disabled = false;
+    }
+});

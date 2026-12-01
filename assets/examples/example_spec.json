@@ -7,9 +7,9 @@
     "environment": "Staging",
     "feature_no": 1,
     "feature_title": "Pencarian Produk",
-    "scope": "API/Backend/Frontend"
+    "scope": "Frontend/Backend"
   },
-  "precondition": "Precondition:\n- Environment Staging, browser Chrome terbaru.\n- User uji: satu user role Staff dan satu user role Viewer.\n- Data uji: minimal 25 produk di 3 kategori, 1 produk non-aktif.\n- Tool: Postman, akses baca ke database staging.\n- Acuan: FSD Pencarian Produk (F-01), API Contract GET /products, desain halaman Produk.",
+  "precondition": "Precondition:\n- Environment Staging, browser Chrome terbaru.\n- User uji: satu user role Staff dan satu user role Viewer.\n- Data uji: minimal 25 produk di 3 kategori, 1 produk non-aktif.\n- Tool: akses baca ke database staging.\n- Acuan: FSD Pencarian Produk (F-01), API Doc produk, desain halaman Produk.",
   "sections": [
     {
       "title": "Halaman Produk (F-01 No 1.1)",
@@ -20,7 +20,6 @@
           "method": "Manual",
           "desc": "[Halaman Produk] Daftar produk tampil dengan pagination",
           "steps": [
-            "Login sebagai Staff.",
             "Buka menu Produk."
           ],
           "expected": [
@@ -29,7 +28,12 @@
           ],
           "platform": "Website",
           "status": "Pending",
-          "notes": "[FSD 1.1] Perlu verifikasi: 10 baris (FSD) vs default limit 20 (contract). Ref: FSD F-01 No 1.1, Swagger GET /products"
+          "notes": "[FSD 1.1] Perlu verifikasi: 10 baris (FSD) vs default 20 baris (API Doc). Ref: FSD F-01 No 1.1, API Doc daftar produk",
+          "precondition": [
+            "Login sebagai Staff.",
+            "Data awal: 25 produk aktif, 1 non-aktif.",
+            "Posisi awal: dashboard."
+          ]
         },
         {
           "type": "Negative",
@@ -46,60 +50,77 @@
           ],
           "platform": "Website",
           "status": "Pending",
-          "notes": "[Figma: Halaman Produk] Perlu verifikasi: teks empty state tidak tertulis di FSD. Ref: frame Halaman Produk"
+          "notes": "[Figma: Halaman Produk] Perlu verifikasi: teks empty state tidak tertulis di FSD. Ref: frame Halaman Produk",
+          "precondition": [
+            "Login sebagai Staff.",
+            "Posisi awal: halaman Produk."
+          ]
         }
       ]
     },
     {
-      "title": "API Pencarian (F-01 No 1.2)",
+      "title": "Pencarian Produk (F-01 No 1.2)",
       "cases": [
         {
           "type": "Positive",
           "priority": "P1",
           "method": "Manual",
-          "desc": "[API Get Products] Filter kategori mengembalikan produk kategori tersebut saja",
+          "desc": "[Filter Kategori] Filter kategori menampilkan produk kategori tersebut saja",
           "steps": [
-            "Kirim GET /products?category=<id> dengan token Staff."
+            "Pilih filter Kategori = salah satu kategori."
           ],
           "expected": [
-            "Status 200.",
-            "Semua item response memiliki category_id yang sama dengan filter."
+            "Semua baris yang tampil berkategori sama dengan filter.",
+            "Jumlah baris sama dengan jumlah produk aktif di kategori itu."
           ],
-          "platform": "API",
+          "platform": "Website",
           "status": "Pending",
-          "notes": "[FSD 1.2] [Swagger GET /products]"
+          "notes": "[FSD 1.2] [API Doc]",
+          "precondition": [
+            "Login sebagai Staff.",
+            "Data awal: 3 kategori, tiap kategori punya produk.",
+            "Posisi awal: halaman Produk."
+          ]
         },
         {
           "type": "Negative",
           "priority": "P0",
           "method": "Manual",
-          "desc": "[API Get Products] Tanpa token ditolak",
+          "desc": "[Filter Kategori] Akses tanpa login ditolak",
           "steps": [
-            "Kirim GET /products tanpa header Authorization."
+            "Buka alamat halaman Produk langsung di browser."
           ],
           "expected": [
-            "Status 401.",
-            "Body tidak memuat data produk."
+            "Pengguna diarahkan ke halaman login.",
+            "Data produk tidak tampil."
           ],
-          "platform": "API",
+          "platform": "Website",
           "status": "Pending",
-          "notes": "[Swagger GET /products] Perlu verifikasi: perilaku tanpa token sesuai skema keamanan contract. Ref: Swagger GET /products"
+          "notes": "[API Doc] Perlu verifikasi: perilaku tanpa sesi mengikuti skema keamanan API Doc. Ref: API Doc bagian keamanan",
+          "precondition": [
+            "Tidak login (sesi sudah berakhir).",
+            "Posisi awal: halaman login."
+          ]
         },
         {
           "type": "Negative",
           "priority": "P2",
           "method": "Manual",
-          "desc": "[API Get Products] Nilai category tidak valid",
+          "desc": "[Filter Kategori] Kategori tidak valid ditolak",
           "steps": [
-            "Kirim GET /products?category=abc."
+            "Ubah nilai kategori di alamat halaman menjadi `abc`."
           ],
           "expected": [
-            "Request ditolak dengan status `<KODE_HTTP_VALIDASI_CATEGORY>`.",
-            "Body tidak memuat data produk."
+            "Muncul pesan validasi `<PESAN_KATEGORI_TIDAK_VALID>`.",
+            "Daftar produk tidak berubah."
           ],
-          "platform": "API",
+          "platform": "Website",
           "status": "Pending",
-          "notes": "[Swagger GET /products] Menunggu nilai dari SA. Kode HTTP validasi tidak disebut di contract. Ref: API Contract GET /products"
+          "notes": "[API Doc] Menunggu nilai dari SA. Pesan validasi tidak disebut di API Doc. Ref: API Doc daftar produk",
+          "precondition": [
+            "Login sebagai Staff.",
+            "Posisi awal: halaman Produk."
+          ]
         }
       ]
     },
@@ -120,7 +141,12 @@
           ],
           "platform": "Website / Database",
           "status": "Pending",
-          "notes": "[FSD 1.2] Konsistensi lintas layer UI dan database."
+          "notes": "[FSD 1.2] Konsistensi lintas layer UI dan database.",
+          "precondition": [
+            "Login sebagai Staff.",
+            "Data awal: 25 produk di 3 kategori.",
+            "Akses baca ke database staging."
+          ]
         }
       ]
     },
@@ -140,7 +166,11 @@
           ],
           "platform": "Website",
           "status": "Pending",
-          "notes": "[Usulan] Regresi; Perlu konfirmasi SA."
+          "notes": "[Usulan] Regresi; Perlu konfirmasi SA.",
+          "precondition": [
+            "Login sebagai Staff.",
+            "Posisi awal: dashboard."
+          ]
         }
       ]
     }
@@ -177,5 +207,38 @@
       "cases": "Nilai category tidak valid"
     }
   ],
-  "bugs": []
+  "inventory": [
+    {
+      "element": "Halaman Produk: daftar + pagination",
+      "kind": "tabel",
+      "cases": [
+        "[Halaman Produk] Daftar produk tampil dengan pagination"
+      ],
+      "reason": "Negative tidak berlaku: pagination tidak punya jalur gagal."
+    },
+    {
+      "element": "Empty state pencarian",
+      "kind": "tabel",
+      "cases": [
+        "[Halaman Produk] Pencarian tanpa hasil menampilkan empty state"
+      ],
+      "reason": "Hanya skenario negatif."
+    },
+    {
+      "element": "Filter kategori",
+      "kind": "field",
+      "cases": [
+        "[Filter Kategori] Filter kategori menampilkan produk kategori tersebut saja",
+        "[Filter Kategori] Kategori tidak valid ditolak"
+      ]
+    },
+    {
+      "element": "Akses tanpa login",
+      "kind": "akses",
+      "cases": [
+        "[Filter Kategori] Akses tanpa login ditolak"
+      ],
+      "reason": "Hanya skenario negatif."
+    }
+  ]
 }

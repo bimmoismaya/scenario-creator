@@ -38,6 +38,7 @@ details ol{margin:8px 0 2px;padding-left:20px}
 .hint{color:var(--mute);font-size:13px;margin:6px 0 0}
 .login{max-width:380px;margin:8vh auto 0}
 .hidden{display:none!important}
+.md h2,.md h3,.md h4{margin:16px 0 6px}.md h2{font-size:17px}.md h3{font-size:15px}.md h4{font-size:14px}.md p{margin:6px 0}.md ul,.md ol{margin:6px 0;padding-left:22px}.md code{background:#eef1f6;padding:0 4px;border-radius:3px}
 .prog{display:flex;align-items:center;gap:12px}
 .spin{width:18px;height:18px;border:3px solid var(--blue);border-top-color:var(--blue-d);border-radius:50%;animation:s 1s linear infinite;flex:none}
 @keyframes s{to{transform:rotate(360deg)}}
@@ -68,7 +69,7 @@ dialog{border:1px solid var(--line);border-radius:var(--r);padding:16px;width:mi
 </style>
 </head>
 <body>
-<header><div><b>Scenario Creator</b><span>Dari FSD, Swagger, Figma, dan repo Git menjadi Excel skenario</span></div></header>
+<header><div><b>Scenario Creator</b><span id="version" class="hidden"></span><button type="button" id="update" class="ghost hidden" style="min-height:32px;padding:4px 12px;margin-left:auto">Update</button><span>Baca, review, cek, dan buat skenario dari FSD, API Doc, Figma, dan repo Git</span></div></header>
 <main>
 
 <section id="login" class="card login hidden">
@@ -83,16 +84,34 @@ dialog{border:1px solid var(--line);border-radius:var(--r);padding:16px;width:mi
 
 <div id="app" class="hidden">
 <form id="form" class="card" novalidate>
-  <h2>Info sprint</h2>
+  <h2>Mode</h2>
+  <div class="seg" role="radiogroup" aria-label="Pilih mode">
+    <label><input type="radio" name="mode" value="read" disabled> Baca FSD</label>
+    <label><input type="radio" name="mode" value="review" disabled> Review FSD</label>
+    <label><input type="radio" name="mode" value="check" disabled> Cek Scenario</label>
+    <label><input type="radio" name="mode" value="generate" checked disabled> Generate Scenario</label>
+  </div>
+  <p class="hint">Baca FSD: ringkasan. Review FSD: temuan ambigu, kontradiksi, dan pertanyaan untuk PO/BA. Generate: Excel skenario.
+    Ketiganya aktif setelah file FSD dipilih. Cek Scenario aktif setelah ID job Generate diisi (juga ada tombolnya di hasil Generate).
+    Hanya FSD: digali semaksimal mungkin. Dengan Figma dan API Doc: ikut diperiksa lintas sumber.</p>
+  <div class="grid">
+    <div class="full check-only hidden"><label for="source_job">ID job Generate yang dicek <small>(12 karakter, hasil disimpan 24 jam)</small></label><input id="source_job" maxlength="12" autocomplete="off" placeholder="mis. 0a1b2c3d4e5f"></div>
+  </div>
+  <div class="gen-only">
+  <h2 style="margin-top:12px">Info sprint</h2>
   <div class="grid">
     <div><label for="dev">Sprint dev <small>(angka)</small></label><input id="dev" type="number" min="1" required></div>
     <div><label for="test">Sprint testing <small>(angka)</small></label><input id="test" type="number" min="1" required></div>
     <div class="full"><label for="title">Nama dokumen / fitur (label saja)</label><input id="title" required placeholder="mis. Pencarian produk dengan filter kategori"></div>
     <div><label for="environment">Environment</label><input id="environment" value="Staging"></div>
-    <div class="full"><label for="roles">Role user (opsional)</label><input id="roles" maxlength="500" placeholder="Admin, Staff, Viewer"></div>
-    <div class="full"><label><input id="fast" type="checkbox"> Mode cepat <small>(model Sonnet: jauh lebih cepat dan hemat, analisa gap antar dokumen kurang dalam)</small></label></div>
-    <div class="full"><label for="scope_note">Batasi scope <small>(opsional, kosongkan untuk seluruh dokumen)</small></label><textarea id="scope_note"></textarea></div>
   </div>
+  </div>
+  <div class="grid" style="margin-top:12px">
+    <div class="full src-only"><label for="roles">Role user (opsional)</label><input id="roles" maxlength="500" placeholder="Admin, Staff, Viewer"></div>
+    <div class="full"><label><input id="fast" type="checkbox"> Mode cepat <small>(model Sonnet: jauh lebih cepat dan hemat, analisa gap antar dokumen kurang dalam)</small></label></div>
+    <div class="full src-only"><label for="scope_note">Batasi scope <small>(opsional, kosongkan untuk seluruh dokumen)</small></label><textarea id="scope_note"></textarea></div>
+  </div>
+  <div class="src-only">
   <h2 style="margin-top:20px">Sumber</h2>
   <div class="grid">
     <div class="full" id="fsd"></div>
@@ -128,7 +147,8 @@ dialog{border:1px solid var(--line);border-radius:var(--r);padding:16px;width:mi
     </div>
     <div class="full" id="git_path"></div>
   </div>
-  <p class="hint">Hanya FSD yang wajib. Tanpa Swagger, Figma, atau folder Git, generate tetap jalan; case terkait ditandai "Perlu verifikasi".</p>
+  <p class="hint">Hanya FSD yang wajib. Tanpa Swagger/API Doc, Figma, atau folder Git, hasil tetap dibuat dari FSD saja dan tidak diberi tanda "Perlu verifikasi" hanya karena sumber itu kosong.</p>
+  </div>
   <p id="formErr" class="err hidden" role="alert"></p>
   <details id="errPayload" class="hidden"><summary>Detail teknis (kirim ke admin)</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px"></pre></details>
   <p style="margin:16px 0 0"><button id="generate" type="submit">Generate skenario</button></p>
@@ -147,6 +167,8 @@ dialog{border:1px solid var(--line);border-radius:var(--r);padding:16px;width:mi
   </div>
 </dialog>
 
+<p id="updateMsg" class="hint hidden" role="status"></p>
+
 <section id="progress" class="card hidden" aria-live="polite">
   <div class="prog"><div class="spin" aria-hidden="true"></div><div><b id="stage">Menunggu antrian</b><div id="queue" class="k"></div><div id="elapsed" class="k"></div></div></div>
   <p class="hint">Proses bisa memakan beberapa menit. Biarkan halaman ini terbuka.</p>
@@ -155,8 +177,12 @@ dialog{border:1px solid var(--line);border-radius:var(--r);padding:16px;width:mi
 <section id="result" class="card hidden">
   <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px">
     <h2 style="margin:0">Hasil</h2>
-    <a id="download" href="#"><button type="button">Unduh Excel</button></a>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button type="button" class="ghost hidden" id="run_check">Jalankan Cek Scenario (Claude)</button>
+      <a id="download" href="#"><button type="button">Unduh Excel</button></a>
+    </div>
   </div>
+  <p id="job_id_note" class="hint hidden"></p>
   <div id="warn" class="warnbox hidden" role="status"></div>
   <div class="tabs" role="tablist" id="tabs"></div>
   <div id="panel" role="tabpanel"></div>

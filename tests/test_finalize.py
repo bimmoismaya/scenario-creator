@@ -27,8 +27,9 @@ def test_finalize_ok(tmp_path):
     assert out.name == "Scenario Sprint 54 Testing (53).xlsx"
     assert out.exists()
     wb = load_workbook(out)
-    for name in ("Statistic", "Skenario", "Bug List", "Analisa"):
-        assert name in wb.sheetnames
+    assert wb.sheetnames == ["Statistic", "Skenario", "Analisa"]
+    assert "Bug" not in " ".join(str(c.value) for row in wb["Statistic"].iter_rows() for c in row if c.value)
+    assert (tmp_path / "auto_check.md").exists()
     assert wb["Statistic"]["C2"].value == f"TC-53/54-{date.today().year}-1"
 
 
@@ -52,7 +53,7 @@ def test_validation_error(tmp_path):
 
 def test_preview_data():
     p = preview_data(_example())
-    assert set(p) == {"statistic", "skenario", "analisa", "bugs", "peringatan"}
+    assert set(p) == {"statistic", "skenario", "analisa", "peringatan"}
     assert isinstance(p["peringatan"], list)
     json.dumps(p)
     assert p["skenario"] and p["analisa"]
@@ -107,3 +108,27 @@ def test_recalc_skipped_when_disabled(tmp_path, monkeypatch):
     with patch("subprocess.run", side_effect=OSError) as run:
         _recalc(f)
     run.assert_called_once()
+
+
+def test_finalize_report(tmp_path):
+    from app.finalize import finalize_report
+    with pytest.raises(FinalizeError):
+        finalize_report(tmp_path)
+    (tmp_path / "report.md").write_text("  \n")
+    with pytest.raises(FinalizeError):
+        finalize_report(tmp_path)
+    (tmp_path / "report.md").write_text("# Ringkasan")
+    assert finalize_report(tmp_path).name == "report.md"
+
+
+def test_auto_check_finds_duplicates_and_missing_inventory(tmp_path):
+    from app.finalize import write_auto_check
+    spec = _example()
+    c = spec["sections"][0]["cases"][0]
+    spec["sections"][0]["cases"].append(dict(c, desc="[Halaman Produk] daftar produk tampil dengan pagination!"))
+    spec["inventory"].append({"element": "Tombol Hapus", "kind": "tombol", "cases": []})
+    spec["inventory"].append({"element": "Kolom Nama", "kind": "field", "cases": [c["desc"]]})
+    md = write_auto_check(_job(tmp_path, spec))
+    assert "Duplikat" in md and "Tombol Hapus" in md and "Kolom Nama" in md and "Negative" in md
+    spec.pop("inventory")
+    assert "Tidak ada inventaris" in write_auto_check(_job(tmp_path, spec))
