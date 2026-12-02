@@ -96,7 +96,7 @@ def _generate(form: JobForm, fsd_files: list[str]) -> str:
 {_form_block(form)}
 Scope default SELURUH dokumen FSD: jangan membatasi scope dari judul; batasi hanya bila batasan scope di atas tidak kosong.
 Kelengkapan: tiap elemen inventaris punya minimal satu case; jangan menggabungkan elemen demi memangkas jumlah; banyak case berlangkah tunggal boleh. Kolom Notes dan sheet Analisa tetap diisi.
-Scenario TIDAK mencantumkan API (endpoint, method, payload, status code); API Doc hanya bahan analisa. Tiap case punya `precondition` 2-3 baris (role/akun, data awal, status, menu/posisi awal).
+Scenario TIDAK mencantumkan API (endpoint, method, payload, status code); API Doc hanya bahan analisa. Kolom Step hanya berisi langkah bernomor: JANGAN tulis Pre-condition per case dan jangan isi field `precondition` di case.
 Ikuti tahap skill secara berurutan: validasi input (laporkan status Terbaca/Sebagian/Gagal per sumber), inventaris elemen (simpan sebagai `inventory` di spec), checklist per elemen,
 label sumber di awal Notes tiap case, placeholder `<NAMA_NILAI>` untuk nilai yang tidak ada di sumber, lalu self-review sebelum build.
 {COMMON_RULES}
@@ -106,8 +106,19 @@ lalu `spec.json` di cwd (relatif) berisi `meta`, `precondition`, `inventory`, da
 dan perbaiki sampai tanpa ERROR. Jangan menulis file selain spec.json dan spec_part*.json. Balas singkat."""
 
 
-_BUILDERS = {"read": _read, "review": _review, "check": _check, "generate": _generate}
+def _harden(form: JobForm, fsd_files: list[str]) -> str:
+    """Tahap pemantapan otomatis setelah Generate dan review: memperbaiki spec.json berdasarkan report.md."""
+    return f"""{_skill("generate", "Generate Scenario")} Kerjakan HANYA bagian 10 (Hardening) di modes/generate.md; bagian lain sudah selesai.
+Folder kerja (cwd) berisi `spec.json` (sudah digabung dan sudah lolos build), `report.md` (hasil review atas spec itu), `auto_check.md` (pemeriksaan otomatis), dan {", ".join(f"`{f}`" for f in fsd_files)} (FSD teks).
+Tugas: perbaiki skenario berdasarkan temuan review yang TERVERIFIKASI terhadap FSD, tanpa mengurangi cakupan. Ubah `spec.json` dengan Edit terarah (jangan menulis ulang seluruh file).
+Setelah selesai jalankan persis: {BUILD_CHECK_CMD}
+dan perbaiki sampai tanpa ERROR. Lalu tulis ringkasan perubahan dengan Write ke `hardening.md` di cwd (relatif). Jangan menulis file lain. Balas singkat.
+{COMMON_RULES}"""
 
 
-def build_prompt(form: JobForm, fsd_files: list[str]) -> str:
-    return _BUILDERS[form.mode](form, fsd_files)
+_BUILDERS = {"read": _read, "review": _review, "check": _check, "generate": _generate, "harden": _harden}
+
+
+def build_prompt(form: JobForm, fsd_files: list[str], phase: str | None = None) -> str:
+    """`phase` menimpa mode form untuk tahap lanjutan Generate (check = review, harden = pemantapan)."""
+    return _BUILDERS[phase or form.mode](form, fsd_files)

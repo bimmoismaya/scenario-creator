@@ -1,3 +1,4 @@
+import json
 import sys
 from pathlib import Path
 
@@ -30,6 +31,30 @@ def test_ok(tmp_path, monkeypatch):
     assert st["state"] == "done", st
     assert (s.dir(jid) / "Scenario Sprint 54 Testing (53).xlsx").exists()
     assert "FSD contoh" in (s.dir(jid) / "fsd_1.md").read_text()
+
+
+def test_generate_review_and_harden(tmp_path, monkeypatch):
+    s, jid = make(tmp_path)
+    monkeypatch.setenv("FAKE_MODE", "ok")
+    run_job(s, jid, FORM, FAKE)
+    d = s.dir(jid)
+    assert s.status(jid)["state"] == "done"
+    assert "# Laporan" in (d / "report.md").read_text() and (d / "hardening.md").exists()
+    assert json.loads((d / "pipeline.json").read_text()) == {"review": "ok", "harden": "ok"}
+    assert [p["phase"] for p in json.loads((d / "metrics.json").read_text())["passes"]] == ["generate", "check", "harden"]
+
+
+@pytest.mark.parametrize("fake", ["exit1", "drop"])
+def test_harden_failure_restores(tmp_path, monkeypatch, fake):
+    s, jid = make(tmp_path)
+    monkeypatch.setenv("FAKE_HARDEN", fake)
+    run_job(s, jid, FORM, FAKE)
+    d = s.dir(jid)
+    assert s.status(jid)["state"] == "done"
+    assert json.loads((d / "pipeline.json").read_text())["harden"].startswith("dipulihkan")
+    assert not (d / "hardening.md").exists()
+    assert len([c for sec in json.loads((d / "spec.json").read_text())["sections"] for c in sec["cases"]]) > 1
+    assert list(d.glob("*.xlsx"))
 
 
 def test_exit1_sanitized(tmp_path, monkeypatch):
@@ -78,6 +103,13 @@ def test_prompt():
     assert "fsd_2.md" in p2 and '"/g/app"' in p2
     p3 = build_prompt(JobForm(dev=1, test=2, title="x", roles="Admin, Staff"), ["fsd_1.md"])
     assert '"Admin, Staff"' in p3 and "non-interaktif" in p3
+
+
+def test_harden_tools_and_prompt():
+    from app.runner import allowed_tools
+    assert "Edit(*)" in allowed_tools("harden") and "Edit(*)" not in allowed_tools("generate")
+    p = build_prompt(FORM, ["fsd_1.md"], "harden")
+    assert "bagian 10 (Hardening)" in p and "hardening.md" in p
 
 
 def test_stage_and_clean():

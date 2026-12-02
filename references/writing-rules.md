@@ -23,9 +23,9 @@ Titik terbuka digabung dalam satu bentuk: `[FSD 2.1] Perlu verifikasi: <isi>. Re
 Teks UI, pesan, nama kolom, dan nilai default ditulis persis hanya bila ada di sumber. Jika tidak, tulis deskripsi umum ("muncul pesan validasi format") dan beri `[Usulan]`.
 
 ## 4. Precondition dan data uji
-- Tiap case punya `precondition` 2-3 butir (maksimal 3 baris): role/akun, data awal (mis. "3 item terdaftar, 2 aktif"), status, menu/posisi awal. Ringkas; jangan mengulang langkah.
+- Case tidak punya pre-condition sendiri dan kolom Step tidak memuat blok Pre-condition. Jika perlu login/menu awal, tulis sebagai langkah pertama.
 - Blok Precondition sheet (satu per file) memuat hal umum: environment, perangkat, tool, acuan dokumen.
-- Expected berangka ("2 / 3") wajib punya data awal yang menghasilkannya di precondition atau langkah.
+- Expected berangka ("2 / 3") wajib punya data awal yang menghasilkannya di langkah atau blok Precondition sheet.
 - Langkah yang butuh manipulasi infrastruktur (matikan service, kosongkan data di backend): tulis caranya atau tandai `Butuh bantuan Dev` di Notes.
 
 ## 4a. Scenario tanpa API

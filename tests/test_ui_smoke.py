@@ -17,7 +17,7 @@ def test_ui_no_raw_innerhtml():
 
 def test_ui_has_modes_and_no_bug_list():
     for needle in ['name="mode" value="read"', 'name="mode" value="review"', 'name="mode" value="check"',
-                   'name="mode" value="generate"', 'id="source_job"', 'id="run_check"']:
+                   'name="mode" value="generate"', 'id="source_job"']:
         assert needle in HTML
     assert "Bug List" not in HTML + TS
     assert (ROOT / "app" / "static" / "main.js").read_text() .count("updateModes") >= 3  # main.js sudah dibangun dari main.ts

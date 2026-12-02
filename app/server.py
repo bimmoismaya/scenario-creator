@@ -222,6 +222,12 @@ def create_app(run_job=None, restart=updater.restart_process, repo_root: Path = 
             if mode == "generate":
                 out["preview"] = preview_data(json.loads((d / "spec.json").read_text(encoding="utf-8")))
                 out["cek"] = read_text(d / "auto_check.md")
+                out["review"] = read_text(d / "report.md")
+                out["hardening"] = read_text(d / "hardening.md")
+                try:
+                    out["pipeline"] = json.loads((d / "pipeline.json").read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    out["pipeline"] = {}
             else:
                 out["report"] = read_text(d / "report.md")
         return out

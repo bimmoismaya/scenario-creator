@@ -12,7 +12,7 @@ Jangan mengubah spec. Satu-satunya file yang ditulis: `report.md`.
 3. **Kelengkapan terhadap inventaris:** tiap elemen punya case positif dan negatif atau alasan. Cocokkan juga inventaris dengan FSD: elemen FSD yang tidak ada di inventaris = celah.
 4. **Duplikat:** case yang menguji hal yang sama dengan kata berbeda.
 5. **Kesesuaian dengan FSD:** Expected tiap case (sampel semua case P0 dan P1, lalu acak sisanya) sesuai FSD; operator, angka, istilah persis; label sumber benar; tidak ada nilai spesifik yang tidak ada di FSD.
-6. **Aturan penulisan:** satu case satu verifikasi, Expected terukur, scenario tidak memuat detail API, precondition 2-3 baris berisi role/akun, data awal, status, menu awal.
+6. **Aturan penulisan:** satu case satu verifikasi, Expected terukur, scenario tidak memuat detail API, Step tanpa blok Pre-condition.
 
 ## Isi laporan (`report.md`, Markdown)
 1. **Ringkasan** — keputusan (`Layak`, `Layak dengan perbaikan`, `Perlu dibuat ulang`), jumlah temuan per tingkat, alasan satu kalimat.
