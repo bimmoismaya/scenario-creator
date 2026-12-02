@@ -89,22 +89,11 @@ SOURCE_LABELS = ("[FSD", "[API Doc", "[Swagger", "[Figma", "[Usulan")
 API_DETAIL_RE = re.compile(
     r"\b(?:GET|POST|PUT|PATCH|DELETE)\s+/\S*|\bendpoints?\b|\bpayload\b|\bstatus(?:\s+code)?\s*[1-5]\d\d\b"
     r"|\bHTTP\s*[1-5]\d\d\b|\b[1-5]\d\d\s+(?:OK|Created|Bad Request|Unauthorized|Forbidden|Not Found)\b", re.I)
-MAX_PRECONDITION_LINES = 3
 ANALYSIS_CATEGORIES = {"diskrepansi", "ambigu", "gap", "risiko", "typo fsd", "konflik", "nilai hilang", "input gagal"}
 
 
 def _text(v):
     return v if isinstance(v, str) else "\n".join(map(str, v or []))
-
-
-def precondition_lines(v):
-    """Pre-condition per case: string atau list; hasilnya daftar baris tanpa baris kosong."""
-    return [ln.strip() for ln in _text(v).splitlines() if ln.strip()]
-
-
-def precondition_text(v):
-    lines = precondition_lines(v)
-    return "Pre-condition:\n" + "\n".join(f"- {ln.lstrip('- ').strip()}" for ln in lines) if lines else ""
 
 
 def quality_warnings(spec):
@@ -132,11 +121,6 @@ def quality_warnings(spec):
         api = API_DETAIL_RE.search("\n".join((_text(c.get("desc")), _text(c.get("steps")), exp, notes)))
         if api:
             w.append(f"[Mutu] {where}: memuat detail API ('{api.group(0)}'); scenario tidak mencantumkan endpoint, method, payload, atau status code")
-        pre = precondition_lines(c.get("precondition"))
-        if not pre:
-            w.append(f"[Mutu] {where}: precondition kosong (role/akun, data awal, status, menu awal)")
-        elif len(pre) > MAX_PRECONDITION_LINES:
-            w.append(f"[Mutu] {where}: precondition {len(pre)} baris, maksimal {MAX_PRECONDITION_LINES}")
         if PLACEHOLDER_RE.search(exp) and "Menunggu nilai dari SA" not in notes:
             w.append(f"[Mutu] {where}: expected berisi placeholder tetapi Notes tanpa 'Menunggu nilai dari SA'")
     for i, it in enumerate(spec.get("analysis") or [], 1):
@@ -250,12 +234,6 @@ def write_statistic(wb, meta):
         st["E5"] = meta["review_by"]
 
 
-def with_precondition(c):
-    steps = numbered(c["steps"])
-    pre = precondition_text(c.get("precondition"))
-    return f"{pre}\n\n{steps}" if pre else steps
-
-
 def write_skenario(wb, spec):
     ws = wb["Skenario"]
     meta = spec["meta"]
@@ -300,7 +278,7 @@ def write_skenario(wb, spec):
         for c in sec["cases"]:
             case_id += 1
             vals = [case_id, c["type"], c.get("method", "Manual"), c["priority"],
-                    c["desc"], with_precondition(c), numbered(c["expected"]),
+                    c["desc"], numbered(c["steps"]), numbered(c["expected"]),
                     c.get("actual", ""), c["platform"], c.get("status", "Pending"),
                     c.get("bug_id", ""), c.get("attachment", ""), c.get("notes", "")]
             for col, v in enumerate(vals, 1):

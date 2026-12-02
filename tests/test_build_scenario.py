@@ -11,8 +11,7 @@ SCRIPT = Path(__file__).parent.parent / "scripts/build_scenario.py"
 
 def case(**kw):
     c = {"type": "Positive", "priority": "P1", "platform": "API", "desc": "[API] tes",
-         "steps": ["a"], "expected": ["Data tersimpan"], "notes": "[FSD 1.1]",
-         "precondition": ["Login sebagai Staff.", "Data awal: 3 item.", "Menu Produk terbuka."]}
+         "steps": ["a"], "expected": ["Data tersimpan"], "notes": "[FSD 1.1]"}
     c.update(kw)
     return c
 
@@ -90,13 +89,7 @@ def test_api_detail_flagged():
     assert not has(spec([case(expected=["Data tersimpan"], notes="[API Doc] Perlu verifikasi: nama field"), ]), "detail API")
 
 
-def test_precondition_rules():
-    assert has(spec([case(precondition=[])]), "precondition kosong")
-    assert has(spec([case(precondition="a\nb\nc\nd")]), "maksimal 3")
-    assert not has(spec([case(precondition="a\nb")]), "precondition")
-
-
-def test_precondition_in_steps_cell(tmp_path):
+def test_steps_cell_has_no_precondition(tmp_path):
     from openpyxl import load_workbook
     sp = tmp_path / "s.json"
     sp.write_text(json.dumps({**spec(good(10)), "meta": {"doc_number": "1", "test_description": "t", "feature_title": "f"}}))
@@ -105,7 +98,8 @@ def test_precondition_in_steps_cell(tmp_path):
     assert r.returncode == 0, r.stdout
     wb = load_workbook(out)
     assert "Bug List" not in wb.sheetnames
-    assert wb["Skenario"]["F5"].value.startswith("Pre-condition:\n- Login sebagai Staff.")
+    assert "Pre-condition" not in wb["Skenario"]["F5"].value
+    assert wb["Skenario"]["F5"].value.startswith("1. ")
 
 
 def test_summary_extended():

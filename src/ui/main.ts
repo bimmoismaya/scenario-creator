@@ -6,17 +6,18 @@ interface Preview {
   skenario?: Section[]; analisa?: Finding[]; peringatan?: unknown[];
 }
 type Counts = Record<string, number>;
-type Tab = "statistic" | "skenario" | "analisa" | "cek";
+type Tab = "statistic" | "skenario" | "analisa" | "review" | "cek";
 type Mode = "read" | "review" | "check" | "generate";
 interface Source { id: string; label: string; note: string; type: string; accept?: string; ph?: string; dir?: boolean }
-interface JobStatus { state: string; stage?: string; queue_pos?: number; error?: string; preview?: Preview; mode?: Mode; cek?: string; report?: string }
+interface JobStatus { state: string; stage?: string; queue_pos?: number; error?: string; preview?: Preview; mode?: Mode; cek?: string; report?: string; review?: string; hardening?: string; pipeline?: { review?: string; harden?: string } }
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-const TABS: [Tab, string][] = [["statistic", "Statistic"], ["skenario", "Skenario"], ["analisa", "Analisa"], ["cek", "Cek otomatis"]];
+const TABS: [Tab, string][] = [["statistic", "Statistic"], ["skenario", "Skenario"], ["analisa", "Analisa"], ["review", "Review & hardening"], ["cek", "Cek otomatis"]];
 let timer: number | undefined;
 let preview: Preview = {};
 let current: Tab = "statistic";
 let cekText = "";
+let reviewText = "";
 let lastJob = "";
 const MODE_BTN: Record<Mode, string> = { read: "Baca FSD", review: "Review FSD", check: "Cek Scenario", generate: "Generate skenario" };
 
@@ -234,23 +235,18 @@ function poll(id: string) {
 
 function render(id: string, j: JobStatus) {
   const mode = j.mode ?? "generate";
-  lastJob = id; preview = j.preview || {}; cekText = j.cek || ""; current = "statistic";
+  lastJob = id; preview = j.preview || {}; cekText = j.cek || "";
+  reviewText = reviewMd(j); current = "statistic";
   const gen = mode === "generate";
   $<HTMLAnchorElement>("download").href = "/api/jobs/" + encodeURIComponent(id) + "/download";
   $("download").firstElementChild!.textContent = gen ? "Unduh Excel" : "Unduh laporan (.md)";
-  $("job_id_note").textContent = gen ? "ID job (untuk Cek Scenario): " + id : "";
-  show("job_id_note", gen); show("run_check", gen);
+  $("job_id_note").textContent = gen ? "ID job: " + id : "";
+  show("job_id_note", gen);
   show("tabs", gen);
   drawWarn(); show("result", true);
   if (gen) { drawTabs(); drawPanel(); } else $("panel").replaceChildren(md(j.report || "Laporan kosong."));
   $("result").scrollIntoView({ behavior: "smooth" });
 }
-$("run_check").addEventListener("click", () => {
-  if (!lastJob) return;
-  const fd = new FormData(); fd.append("mode", "check"); fd.append("source_job", lastJob);
-  if (field("fast").checked) fd.append("fast", "1");
-  launch(fd);
-});
 
 // Markdown seperlunya (judul, daftar, tabel, tebal, kode) lewat node DOM, bukan markup mentah.
 function inline(t: string): (string | HTMLElement)[] {
@@ -298,7 +294,7 @@ function drawWarn() {
 function drawTabs() {
   const t = $("tabs"); t.replaceChildren();
   for (const [k, name] of TABS) {
-    const n = k === "statistic" || k === "cek" ? "" : " (" + countOf(k) + ")";
+    const n = k === "statistic" || k === "cek" || k === "review" ? "" : " (" + countOf(k) + ")";
     const b = el("button", { type: "button", role: "tab", "aria-selected": String(k === current) }, name + n);
     b.onclick = () => { current = k; drawTabs(); drawPanel(); };
     t.append(b);
@@ -307,7 +303,7 @@ function drawTabs() {
 const countOf = (k: Tab) => k === "skenario" ? (preview.skenario || []).reduce((a, s) => a + (s.cases || []).length, 0) : k === "analisa" ? (preview.analisa || []).length : 0;
 const empty = (msg: string) => el("p", { class: "hint" }, msg);
 
-const panels: Record<Tab, () => HTMLElement> = { statistic, skenario, analisa, cek };
+const panels: Record<Tab, () => HTMLElement> = { statistic, skenario, analisa, review, cek };
 function drawPanel() { $("panel").replaceChildren(panels[current]()); }
 
 function statistic() {
@@ -349,6 +345,13 @@ function analisa() {
     x.question ? el("p", null, el("span", { class: "k" }, "Pertanyaan: "), x.question) : null,
     x.cases ? el("p", { class: "k" }, "Case terkait: " + x.cases) : null)));
 }
+function reviewMd(j: JobStatus): string {
+  const p = j.pipeline || {}, notes: string[] = [];
+  if (p.review && p.review !== "ok") notes.push("**Review otomatis:** " + p.review + ".");
+  if (p.harden && p.harden !== "ok") notes.push("**Hardening:** " + p.harden + ". Excel yang ditampilkan adalah hasil Generate sebelum hardening.");
+  return [...notes, j.hardening ? "# Hardening\n\n" + j.hardening : "", j.review ? "# Review\n\n" + j.review : ""].filter(Boolean).join("\n\n");
+}
+function review() { return md(reviewText || "Review dan hardening tidak tersedia untuk job ini."); }
 function cek() { return md(cekText || "Pemeriksaan otomatis tidak tersedia untuk job ini."); }
 
 updateModes();

@@ -1,10 +1,11 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
-const TABS = [["statistic", "Statistic"], ["skenario", "Skenario"], ["analisa", "Analisa"], ["cek", "Cek otomatis"]];
+const TABS = [["statistic", "Statistic"], ["skenario", "Skenario"], ["analisa", "Analisa"], ["review", "Review & hardening"], ["cek", "Cek otomatis"]];
 let timer;
 let preview = {};
 let current = "statistic";
 let cekText = "";
+let reviewText = "";
 let lastJob = "";
 const MODE_BTN = { read: "Baca FSD", review: "Review FSD", check: "Cek Scenario", generate: "Generate skenario" };
 // Semua teks dari spec lewat node teks DOM, bukan markup mentah.
@@ -302,13 +303,13 @@ function render(id, j) {
     lastJob = id;
     preview = j.preview || {};
     cekText = j.cek || "";
+    reviewText = reviewMd(j);
     current = "statistic";
     const gen = mode === "generate";
     $("download").href = "/api/jobs/" + encodeURIComponent(id) + "/download";
     $("download").firstElementChild.textContent = gen ? "Unduh Excel" : "Unduh laporan (.md)";
-    $("job_id_note").textContent = gen ? "ID job (untuk Cek Scenario): " + id : "";
+    $("job_id_note").textContent = gen ? "ID job: " + id : "";
     show("job_id_note", gen);
-    show("run_check", gen);
     show("tabs", gen);
     drawWarn();
     show("result", true);
@@ -320,16 +321,6 @@ function render(id, j) {
         $("panel").replaceChildren(md(j.report || "Laporan kosong."));
     $("result").scrollIntoView({ behavior: "smooth" });
 }
-$("run_check").addEventListener("click", () => {
-    if (!lastJob)
-        return;
-    const fd = new FormData();
-    fd.append("mode", "check");
-    fd.append("source_job", lastJob);
-    if (field("fast").checked)
-        fd.append("fast", "1");
-    launch(fd);
-});
 // Markdown seperlunya (judul, daftar, tabel, tebal, kode) lewat node DOM, bukan markup mentah.
 function inline(t) {
     return t.split(/(\*\*[^*]+\*\*|`[^`]+`)/).filter(Boolean).map(p => p.startsWith("**") && p.endsWith("**") && p.length > 4 ? el("b", null, p.slice(2, -2))
@@ -389,7 +380,7 @@ function drawTabs() {
     const t = $("tabs");
     t.replaceChildren();
     for (const [k, name] of TABS) {
-        const n = k === "statistic" || k === "cek" ? "" : " (" + countOf(k) + ")";
+        const n = k === "statistic" || k === "cek" || k === "review" ? "" : " (" + countOf(k) + ")";
         const b = el("button", { type: "button", role: "tab", "aria-selected": String(k === current) }, name + n);
         b.onclick = () => { current = k; drawTabs(); drawPanel(); };
         t.append(b);
@@ -397,7 +388,7 @@ function drawTabs() {
 }
 const countOf = (k) => k === "skenario" ? (preview.skenario || []).reduce((a, s) => a + (s.cases || []).length, 0) : k === "analisa" ? (preview.analisa || []).length : 0;
 const empty = (msg) => el("p", { class: "hint" }, msg);
-const panels = { statistic, skenario, analisa, cek };
+const panels = { statistic, skenario, analisa, review, cek };
 function drawPanel() { $("panel").replaceChildren(panels[current]()); }
 function statistic() {
     const s = preview.statistic || {};
@@ -425,6 +416,15 @@ function analisa() {
         return empty("Tidak ada temuan analisa.");
     return el("div", null, a.map(x => el("div", { class: "acard" }, el("div", null, el("span", { class: "tag" }, x.category), " ", el("span", { class: "k" }, [x.ref, x.source, x.confidence && "keyakinan " + x.confidence].filter(Boolean).join(" | "))), el("p", null, x.finding), x.impact ? el("p", null, el("span", { class: "k" }, "Dampak: "), x.impact) : null, x.question ? el("p", null, el("span", { class: "k" }, "Pertanyaan: "), x.question) : null, x.cases ? el("p", { class: "k" }, "Case terkait: " + x.cases) : null)));
 }
+function reviewMd(j) {
+    const p = j.pipeline || {}, notes = [];
+    if (p.review && p.review !== "ok")
+        notes.push("**Review otomatis:** " + p.review + ".");
+    if (p.harden && p.harden !== "ok")
+        notes.push("**Hardening:** " + p.harden + ". Excel yang ditampilkan adalah hasil Generate sebelum hardening.");
+    return [...notes, j.hardening ? "# Hardening\n\n" + j.hardening : "", j.review ? "# Review\n\n" + j.review : ""].filter(Boolean).join("\n\n");
+}
+function review() { return md(reviewText || "Review dan hardening tidak tersedia untuk job ini."); }
 function cek() { return md(cekText || "Pemeriksaan otomatis tidak tersedia untuk job ini."); }
 updateModes();
 const updMsg = (m) => { $("updateMsg").textContent = m; show("updateMsg", !!m); };

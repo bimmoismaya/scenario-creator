@@ -50,7 +50,7 @@ Expected Result | Actual Result | Platform | Status | Bug ID (Refer To) | Attach
 - **Test Case Description**: diawali tag area dalam kurung siku, lalu kalimat singkat.
   Contoh: `[API Get Products] Produk non-aktif tidak ikut terhitung`. Satu case = satu verifikasi
   (lihat `writing-rules.md`).
-- **Step To Reproduce**: diawali blok `Pre-condition:` (2-3 butir dari field `precondition` case: role/akun, data awal, status, menu/posisi awal), lalu langkah bernomor. Script yang merakit.
+- **Step To Reproduce**: hanya langkah bernomor, tanpa blok Pre-condition per case. Kondisi awal umum cukup di Precondition sheet (baris 3).
 - **Step To Reproduce** & **Expected Result**: list bernomor. Di spec ditulis sebagai array; script yang
   menomori. Satu langkah = satu aksi yang bisa diulang orang lain. Expected harus bisa diverifikasi
   (nilai, kolom DB, kode HTTP, teks), bukan "berjalan dengan baik".
@@ -99,7 +99,6 @@ akses, tool (Postman/proxy/log), dan acuan dokumen (FSD, Figma node, API Contrac
      "cases": [
        {"type": "Positive", "priority": "P0", "method": "Manual",
         "desc": "[Halaman Produk] Daftar produk tampil dengan pagination",
-        "precondition": ["Login sebagai Staff.", "Data awal: 25 produk aktif.", "Posisi awal: dashboard."],
         "steps": ["Login sebagai Staff.", "Buka menu Produk."],
         "expected": ["Daftar produk aktif tampil, 10 baris per halaman."],
         "platform": "Mobile Apps", "status": "Pending", "notes": ""}

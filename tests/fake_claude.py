@@ -20,7 +20,18 @@ if mode == "exit1":
     sys.exit(1)
 if mode == "sleep":
     time.sleep(30)
-if "`report.md`" in " ".join(sys.argv):  # prompt Baca/Review/Cek meminta report.md
+argv = " ".join(sys.argv)
+if "bagian 10 (Hardening)" in argv:  # tahap hardening: FAKE_HARDEN = ok | drop (hapus semua case) | exit1
+    h = os.environ.get("FAKE_HARDEN", "ok")
+    if h == "exit1":
+        sys.exit(1)
+    if h == "drop":
+        sp = json.loads(Path("spec.json").read_text(encoding="utf-8"))
+        sp["sections"] = sp["sections"][:1]
+        sp["sections"][0]["cases"] = sp["sections"][0]["cases"][:1]
+        Path("spec.json").write_text(json.dumps(sp), encoding="utf-8")
+    Path("hardening.md").write_text("# Perubahan\n\n- ok\n", encoding="utf-8")
+elif "`report.md`" in argv:  # prompt Baca/Review/Cek meminta report.md
     if mode != "nospec":
         ev({"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Write", "input": {"file_path": "report.md"}}]}})
         Path("report.md").write_text("# Laporan\n\n- temuan 1\n", encoding="utf-8")

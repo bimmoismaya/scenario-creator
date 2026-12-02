@@ -36,9 +36,7 @@ confidence, pertanyaan). Panduan: `references/coverage-checklist.md` bagian 1. E
 Checklist `references/coverage-checklist.md` bagian 2-9; aturan tulis `references/writing-rules.md`. Kelompokkan per
 section `<Area> (<ref FSD>)` mengikuti alur pengguna. Skema dan kolom: `references/template-format.md`.
 
-**Precondition per case** (`"precondition"`, daftar 2-3 butir, bukan lebih): role/akun, data awal, status, menu/posisi awal.
-Contoh: `["Login sebagai Staff.", "Data awal: 3 produk aktif, 1 non-aktif.", "Posisi awal: halaman Produk."]`.
-Ringkas tapi cukup agar orang lain bisa mengulang. Jangan mengulang langkah di sini.
+**Tanpa pre-condition per case:** jangan isi field `precondition` pada case dan jangan menulis blok "Pre-condition" di Step. Kondisi awal yang perlu (login, menu awal) ditulis sebagai langkah pertama.
 
 ## 7. Self-review
 1. Tiap elemen inventaris punya case positif dan negatif atau alasan.
@@ -47,7 +45,7 @@ Ringkas tapi cukup agar orang lain bisa mengulang. Jangan mengulang langkah di s
 4. Tidak ada teks UI/pesan/angka spesifik berlabel `[Usulan]` ditulis seolah fakta.
 5. Satu case satu verifikasi.
 6. Tidak ada detail API di case apa pun.
-7. Tiap case punya precondition 2-3 butir.
+7. Tidak ada blok Pre-condition di Step mana pun.
 8. Distribusi prioritas dan rasio Negative dari `--check`, bukan perkiraan.
 9. Butir FSD bermasalah ada di Analisa, bukan di case.
 
@@ -62,3 +60,15 @@ Tidak ada Bug List: bug dicatat tester di luar file ini.
 ## 9. Laporan akhir
 Ringkas dan kritis: jumlah skenario per section/priority/platform, temuan analisa terpenting dengan confidence,
 pertanyaan untuk SA/dev, status tiap sumber, asumsi, dan apa yang tidak dicakup. Jangan menyatakan "lengkap".
+
+## 10. Hardening (otomatis, setelah review)
+Setelah Excel jadi, server menjalankan review (mode Cek Scenario) lalu tahap ini. Input: `spec.json`, `report.md` (review),
+`auto_check.md`, FSD. Ubah `spec.json` dengan Edit terarah, bukan tulis ulang. Aturan:
+1. Perbaiki hanya temuan yang bisa dibuktikan dari FSD (kutip bagian FSD sebelum mengubah). Temuan yang butuh keputusan PO/BA masuk `analysis`, bukan case.
+2. Tambah case untuk elemen inventaris atau celah FSD yang belum tercakup; perbarui `inventory` agar cocok.
+3. Perbaiki Expected yang salah, ambigu, atau tidak terukur; label sumber yang salah; detail API dan blok Pre-condition yang terlanjur ada.
+4. Hapus atau gabung hanya duplikat yang nyata. Jangan menghapus case unik atau elemen inventaris, dan jangan menurunkan cakupan.
+5. Tanpa temuan terverifikasi, jangan mengubah apa pun.
+6. Jalankan `build_scenario.py spec.json --check` persis seperti di prompt dan perbaiki semua ERROR.
+7. Tulis `hardening.md` (Markdown): jumlah case sebelum dan sesudah, daftar perubahan (ditambah, diubah, dihapus, masing-masing dengan alasan dan `[FSD x.y]`), serta temuan review yang sengaja tidak diubah beserta alasannya.
+Server menolak hasil hardening yang tidak valid atau menurunkan jumlah case lebih dari 10%, lalu memulihkan spec sebelum hardening.

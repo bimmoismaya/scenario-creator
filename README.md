@@ -122,7 +122,7 @@ Dokumen besar bisa memakan belasan menit, terutama dengan Opus.
 
 1. **Login.** Buka web, masukkan `APP_PASSWORD`. Tiga kali salah mengunci login 5 menit.
 2. **Mode.** Pilih salah satu. Baca FSD, Review FSD, dan Generate aktif setelah file FSD dipilih. Cek Scenario aktif
-   setelah ID job Generate diisi (ID tampil di hasil Generate; tombol **Jalankan Cek Scenario** di sana langsung memakainya). Hasil disimpan 24 jam.
+   setelah ID job Generate diisi (ID tampil di hasil Generate). Generate otomatis dilanjutkan review lalu hardening (pemantapan) sebelum menampilkan skenario final; hasilnya ada di tab **Review & hardening**. Bila hardening gagal atau menurunkan cakupan, Excel hasil Generate awal dipakai. Hasil disimpan 24 jam.
    - Hanya FSD: FSD digali semaksimal mungkin; Figma dan API Doc dianggap kosong tanpa tanda "Perlu verifikasi" berlebihan.
    - FSD + Figma + API Doc: semuanya dipakai, termasuk pemeriksaan lintas sumber.
    - Baca, Review, dan Cek menghasilkan laporan Markdown (tampil di web, bisa diunduh). Generate menghasilkan Excel dan otomatis ikut diperiksa (tab **Cek otomatis**).
@@ -141,7 +141,7 @@ Dokumen besar bisa memakan belasan menit, terutama dengan Opus.
    (Membaca FSD, Menelusuri kode repo, Membaca Swagger/Figma, Menulis case, Memvalidasi spec), hitungan langkah,
    dan waktu berjalan. Dokumen besar dengan Opus bisa belasan menit; hanya satu job berjalan per waktu, job lain antre.
 6. **Hasil.** Generate: periksa peringatan mutu dan tab **Statistic**, **Skenario**, **Analisa**, **Cek otomatis**, lalu **Unduh Excel**.
-   Mode lain: baca laporan dan **Unduh laporan (.md)**. Scenario tidak memuat detail API (API Doc hanya bahan analisa), tiap case punya pre-condition 2-3 baris, dan tidak ada sheet Bug List.
+   Mode lain: baca laporan dan **Unduh laporan (.md)**. Scenario tidak memuat detail API (API Doc hanya bahan analisa), kolom Step tanpa pre-condition per case, dan tidak ada sheet Bug List.
 
 **Kuota Figma MCP.** Akun Figma non-premium hanya punya kuota terbatas per bulan (mis. 20 panggilan). Aplikasi tidak
 menghitung sisanya. Bila Figma menolak panggilan dengan error kuota/limit, kuota dianggap habis: banner merah muncul,

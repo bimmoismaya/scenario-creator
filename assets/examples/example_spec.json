@@ -28,12 +28,7 @@
           ],
           "platform": "Website",
           "status": "Pending",
-          "notes": "[FSD 1.1] Perlu verifikasi: 10 baris (FSD) vs default 20 baris (API Doc). Ref: FSD F-01 No 1.1, API Doc daftar produk",
-          "precondition": [
-            "Login sebagai Staff.",
-            "Data awal: 25 produk aktif, 1 non-aktif.",
-            "Posisi awal: dashboard."
-          ]
+          "notes": "[FSD 1.1] Perlu verifikasi: 10 baris (FSD) vs default 20 baris (API Doc). Ref: FSD F-01 No 1.1, API Doc daftar produk"
         },
         {
           "type": "Negative",
@@ -50,11 +45,7 @@
           ],
           "platform": "Website",
           "status": "Pending",
-          "notes": "[Figma: Halaman Produk] Perlu verifikasi: teks empty state tidak tertulis di FSD. Ref: frame Halaman Produk",
-          "precondition": [
-            "Login sebagai Staff.",
-            "Posisi awal: halaman Produk."
-          ]
+          "notes": "[Figma: Halaman Produk] Perlu verifikasi: teks empty state tidak tertulis di FSD. Ref: frame Halaman Produk"
         }
       ]
     },
@@ -75,12 +66,7 @@
           ],
           "platform": "Website",
           "status": "Pending",
-          "notes": "[FSD 1.2] [API Doc]",
-          "precondition": [
-            "Login sebagai Staff.",
-            "Data awal: 3 kategori, tiap kategori punya produk.",
-            "Posisi awal: halaman Produk."
-          ]
+          "notes": "[FSD 1.2] [API Doc]"
         },
         {
           "type": "Negative",
@@ -96,11 +82,7 @@
           ],
           "platform": "Website",
           "status": "Pending",
-          "notes": "[API Doc] Perlu verifikasi: perilaku tanpa sesi mengikuti skema keamanan API Doc. Ref: API Doc bagian keamanan",
-          "precondition": [
-            "Tidak login (sesi sudah berakhir).",
-            "Posisi awal: halaman login."
-          ]
+          "notes": "[API Doc] Perlu verifikasi: perilaku tanpa sesi mengikuti skema keamanan API Doc. Ref: API Doc bagian keamanan"
         },
         {
           "type": "Negative",
@@ -116,11 +98,7 @@
           ],
           "platform": "Website",
           "status": "Pending",
-          "notes": "[API Doc] Menunggu nilai dari SA. Pesan validasi tidak disebut di API Doc. Ref: API Doc daftar produk",
-          "precondition": [
-            "Login sebagai Staff.",
-            "Posisi awal: halaman Produk."
-          ]
+          "notes": "[API Doc] Menunggu nilai dari SA. Pesan validasi tidak disebut di API Doc. Ref: API Doc daftar produk"
         }
       ]
     },
@@ -141,12 +119,7 @@
           ],
           "platform": "Website / Database",
           "status": "Pending",
-          "notes": "[FSD 1.2] Konsistensi lintas layer UI dan database.",
-          "precondition": [
-            "Login sebagai Staff.",
-            "Data awal: 25 produk di 3 kategori.",
-            "Akses baca ke database staging."
-          ]
+          "notes": "[FSD 1.2] Konsistensi lintas layer UI dan database."
         }
       ]
     },
@@ -166,11 +139,7 @@
           ],
           "platform": "Website",
           "status": "Pending",
-          "notes": "[Usulan] Regresi; Perlu konfirmasi SA.",
-          "precondition": [
-            "Login sebagai Staff.",
-            "Posisi awal: dashboard."
-          ]
+          "notes": "[Usulan] Regresi; Perlu konfirmasi SA."
         }
       ]
     }
